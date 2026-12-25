@@ -414,7 +414,7 @@ test('前の記録を取り込み、学年ごとに出す', () => {
   g.call('apiCreate', NAME_TEXT, '2026-12-25');   // 履歴にもある試合。アプリの記録だけを出す
   let f = g.call('apiLoad').focus;
   assert.deepEqual(f.matches.map(m => [m.grade, m.status, m.goals, m.assists, m.started]), [
-    ['2', 'フル出場', 0, '', true], ['2', '未記入', 0, '', false], ['2', '途中出場', 0, '', false],
+    ['2', 'フル出場', 0, '', true], ['2', '不明', 0, '', false], ['2', '途中出場', 0, '', false],
     ['2', '先発・途中交代', 0, '1', true], ['1', 'フル出場', 1, '', true], ['1', '出場', 0, '', false]]);
   assert.ok(!JSON.stringify(g.sheets['出場履歴'].v).includes('http'));
   assert.equal(g.call('apiSetFocus', '43').focus.matches.length, 1);   // ほかの選手には混ざらない
@@ -446,8 +446,8 @@ test('スプシの行を貼り直すと、同じ試合は直り、二重にな�
   const later = [line('1', '2026', '12', '12', 'C大学', 'フル出場'), line('3', '2026', '12', '23', 'D高校(Cup)', '後半途中交代'), line('4', '2026', '12', '25', 'E高校'), line('6', '2026', '12', '25', 'F高校')].join('\n');
   assert.deepEqual(g.call('apiImportHistory', later), { added: 2, updated: 2, same: 0, skipped: 0 });   // 25日は2件あり、どちらか決められない
   const ms = g.call('apiLoad').focus.matches;
-  assert.deepEqual(ms.map(m => [m.date, m.title, m.status, m.grade]).sort(), [['2025-03-30', 'B高校', '先発', '1'], ['2026-12-12', 'C大学', 'フル出場', '2'], ['2026-12-19', 'TRM', '未記入', '2'],
-    ['2026-12-23', 'D高校(Cup)', '先発・途中交代', '2'], ['2026-12-25', '', '出場', '2'], ['2026-12-25', 'E高校', '未記入', '2'], ['2026-12-25', 'F高校', '未記入', '2']].sort());
+  assert.deepEqual(ms.map(m => [m.date, m.title, m.status, m.grade]).sort(), [['2025-03-30', 'B高校', '先発', '1'], ['2026-12-12', 'C大学', 'フル出場', '2'], ['2026-12-19', 'TRM', '不明', '2'],
+    ['2026-12-23', 'D高校(Cup)', '先発・途中交代', '2'], ['2026-12-25', '', '出場', '2'], ['2026-12-25', 'E高校', '不明', '2'], ['2026-12-25', 'F高校', '不明', '2']].sort());
   assert.ok(!JSON.stringify(g.sheets['出場履歴'].v).includes('http'));
 });
 

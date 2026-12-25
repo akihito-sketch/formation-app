@@ -2,7 +2,7 @@
 
 function historyPlace_(text) {
   var t = String(text || '').normalize('NFKC').trim();
-  var out = { played: !!t, started: false, full: false, status: '未記入' };
+  var out = { played: !!t, started: false, full: false, status: '不明' };
   if (!t) return out;
   out.status = '出場';   // 「3本目」などは、先発か途中かを決めつけない
   if (/フル/.test(t)) { out.started = out.full = true; out.status = 'フル出場'; }
