@@ -159,7 +159,7 @@ let data = null, stage = 'first', picked = null, history = [], busy = false;
 let all = { players: [], groups: [], slots: [], matches: [], history: [] }, histMax = 50, chosen = new Set(), editing = null, stale = false;
 
 // 窓口(GAS)のURL。合言葉がないとデータは返らない。合言葉はここに書かない。
-const API_URL = '';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyyZ2-bb6HNTEdgUAVQ3cwVNXgV8Z0fUEQdQI-fvyG3p3Wa_JszaXA3bfUbCqWBNpQi4Q/exec';
 const LS = { key: 'fmt_key', url: 'fmt_url', cache: 'fmt_cache' };
 const apiUrl = () => API_URL || localStorage.getItem(LS.url) || '';
 let role = 'view';
