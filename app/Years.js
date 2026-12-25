@@ -3,7 +3,7 @@
 var FIRST_YEAR_ = 2026;   // このアプリを使い始めた年度
 
 function today_() {
-  return Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd').slice(0, 10);
+  return nowText_().slice(0, 10);
 }
 
 // 4月始まりの年度。日付が分からなければ 0
@@ -40,7 +40,7 @@ function gradeOf_(s) {
 }
 
 function apiNewYear_(fromYear) {
-  return withLock_(function (book) {
+  return withBook_(function (book) {
     var year = rosterYear_(readPast_(book));
     if (year !== fromYear) throw new Error('もう切り替わっています。「最新にする」を押してください');
     if (yearOf_(today_()) <= year) throw new Error((year + 1) + '年4月1日から切り替えられます');
@@ -50,7 +50,7 @@ function apiNewYear_(fromYear) {
     var rows = rows_(book, 'players');
     if (!rows.length) throw new Error('名簿に選手がいません');
     addMissingColumns_(past, header_(sheet).filter(Boolean));
-    rows.forEach(function (r) { r['選手ID'] = r['選手ID'] || 'P' + Utilities.getUuid().slice(0, 8); r['年度'] = String(year); });
+    rows.forEach(function (r) { r['選手ID'] = r['選手ID'] || 'P' + newId_(); r['年度'] = String(year); });
 
     var values = sheet.getDataRange().getDisplayValues();
     var next = [];
@@ -64,21 +64,10 @@ function apiNewYear_(fromYear) {
     });
     while (next.length < values.length - 1) next.push(values[0].map(function () { return ''; }));
 
-    // 写しを残してから、名簿を1回で書き換える。書き換えに失敗したら写しも消す
-    var start = past.getLastRow() + 1;
     appendPlayers_(past, rows);
-    SpreadsheetApp.flush();
-    try {
-      var range = sheet.getRange(2, 1, next.length, values[0].length);
-      range.setNumberFormat('@');
-      range.setValues(next);
-      SpreadsheetApp.flush();
-    } catch (e) {
-      past.deleteRows(start, rows.length);
-      throw e;
-    }
+    sheet.getRange(2, 1).setValues(next);
     var focus = focusPerson_(rows.map(person_));
-    if (focus) PropertiesService.getScriptProperties().setProperty('FOCUS_ID', focus.id);
+    if (focus) saveSetting_('FOCUS_ID', focus.id);
     return load_(book, 'edit');
   });
 }

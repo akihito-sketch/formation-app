@@ -1,12 +1,9 @@
-// 注目選手の出場と活躍。変更できる合言葉の人にだけ返す(見るだけの人には、選手の番号も記録も送らない)。
-
-var DEFAULT_FOCUS_ = '';   // 公開リポジトリには書かない。スクリプト プロパティの FOCUS_NUMBER が優先
+// 注目選手の出場と活躍。編集者にだけ出す。閲覧者には、窓口がもとのシートを渡さない。
 
 // 注目選手を名簿から探す。年度をまたぐと番号が別の人のものになるため、選手IDが決まっていればIDで探す。
 function focusPerson_(people) {
-  var props = PropertiesService.getScriptProperties();
-  var id = props.getProperty('FOCUS_ID') || '';
-  var number = num_(props.getProperty('FOCUS_NUMBER') || DEFAULT_FOCUS_);
+  var id = setting_('FOCUS_ID');
+  var number = num_(setting_('FOCUS_NUMBER'));
   return people.filter(function (p) { return id ? p.id === id : number && p.number === number; })[0] || null;
 }
 
@@ -111,13 +108,11 @@ function focus_(book, past) {
 function apiSetFocus_(number) {
   var n = num_(number);
   if (!n) throw new Error('選手を選んでください');
-  return withLock_(function (book) {
+  return withBook_(function (book) {
     var p = readPlayers_(book).filter(function (x) { return x.number === n; })[0];
     if (!p) throw new Error('選んだ選手が名簿にありません');
-    var props = PropertiesService.getScriptProperties();
-    props.setProperty('FOCUS_NUMBER', n);
-    if (p.id) props.setProperty('FOCUS_ID', p.id);
-    else props.deleteProperty('FOCUS_ID');
+    saveSetting_('FOCUS_NUMBER', n);
+    saveSetting_('FOCUS_ID', p.id);
     return load_(book, 'edit');
   });
 }
@@ -133,7 +128,7 @@ function apiSaveRecord_(matchId, number, input) {
   var v = { 'ハーフの長さ': limit('ハーフの長さ', 60), '出場時間': limit('出場時間', 150), 'アシスト': limit('アシスト', 30), '評価': limit('評価', 5) };
   ['良かったところ', '次の課題'].forEach(function (h) { v[h] = String(input[h] || '').trim().slice(0, 500); });
 
-  return withLock_(function (book) {
+  return withBook_(function (book) {
     if (!n || !readMatches_(book).some(function (m) { return m.id === matchId; })) throw new Error('試合が見つかりません');
     if (!book.getSheetByName(SHEETS_.records.name)) ensureSheets_(book);
     var sheet = sheet_(book, 'records');
@@ -144,7 +139,6 @@ function apiSaveRecord_(matchId, number, input) {
       v['背番号'] = n;
       append_(sheet, [header_(sheet).map(function (h) { return v[h] || ''; })]);
     }
-    SpreadsheetApp.flush();
     return load_(book, 'edit');
   });
 }

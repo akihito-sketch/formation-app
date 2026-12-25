@@ -1,8 +1,8 @@
 // 画面のファイルだけを保存する。窓口(GAS)との通信は別サイトなので、ここでは保存しない。
-const C = 'formation-v1';
+const C = 'formation-v2';
 self.addEventListener('install', e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(C).then(c => c.addAll(['./', './manifest.json'])));
+  e.waitUntil(caches.open(C).then(c => c.addAll(['./', './manifest.json', ...['Store', 'Book', 'Parser', 'Placement', 'Names', 'Years', 'Focus', 'History', 'Roster', 'Api'].map(f => `./app/${f}.js`)])));
 });
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('formation-') && k !== C).map(k => caches.delete(k)))).then(() => clients.claim())));

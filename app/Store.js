@@ -7,13 +7,14 @@ var SHEETS_ = {
   history: { name: 'グループ履歴', head: ['日時', '背番号', '名前', '変更前', '変更後'] },
   records: { name: '個人記録', head: ['試合ID', '背番号', 'ハーフの長さ', '出場時間', 'アシスト', '評価', '良かったところ', '次の課題'] },
   old: { name: '出場履歴', head: ['選手ID', '名前', '学年', '日付', '相手', '出場時間帯', 'ポジション', '記録'] },
+  settings: { name: '設定', head: ['項目', '値'] },
   slots: { name: '配置枠', head: ['枠ID', '表示名', '横位置', '縦位置'] },
   matches: { name: '試合', head: ['試合ID', '日付', '大会/TRM', '相手', '前半スコア', '元の文面'], extra: ['読み替えた文面'] },
   readings: { name: '読み替え', head: ['試合ID', '元の表記', '背番号'] },
   lineups: { name: '配置', head: ['試合ID', '区分', '枠ID', '背番号', '推測'] },
   goals: { name: '得点', head: ['試合ID', '時刻', '背番号'] }
 };
-// extra は、setup をやり直さなくても動くよう、なくてもよい列にしている。
+// extra は、なくてもよい列にしている。
 var STAGE_NAMES_ = { first: '前半', second: '後半', after: '交代後' };
 
 // 4-3-3の枠。シートを作るときだけ使い、以後は「配置枠」シートが正になる。
@@ -26,26 +27,9 @@ var DEFAULT_SLOTS_ = [
   ['LWG', '左WG', 15, 20], ['CF', 'CF', 50, 12], ['RWG', '右WG', 85, 20]
 ];
 
-// 置き場はスクリプトプロパティで決まる。IDの代わりにURLを貼っても動く。
-function spreadsheetId_() {
-  var v = (PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID') || '').trim();
-  var m = v.match(/\/d\/([\w-]+)/);
-  return m ? m[1] : v;
-}
-
 // グループもシートを作るときだけ使う。名前・色・並び順は「グループ」シートで変えられる。
 var DEFAULT_GROUPS_ = [['Blue', '#7ec8ee'], ['Yellow', '#ffff00'], ['White', '#ffffff'], ['リハビリ', '#ebcdee']];
 var LINES_ = ['GK', 'DF', 'MF', 'FW'];
-
-function book_() {
-  var id = spreadsheetId_();
-  if (!id) throw new Error('データ用シートが未設定です。管理者がエディタで setup を実行してください');
-  try {
-    return SpreadsheetApp.openById(id);
-  } catch (e) {
-    throw new Error('データ用シートを開けません。管理者にスプレッドシートの共有を依頼してください');
-  }
-}
 
 function ensureSheets_(book) {
   Object.keys(SHEETS_).forEach(function (key) {
@@ -53,10 +37,7 @@ function ensureSheets_(book) {
     var sheet = book.getSheetByName(def.name);
     if (sheet) { addMissingColumns_(sheet, def.head); return; }
     sheet = book.insertSheet(def.name);
-    // 「0-0」などが日付に変わらないよう、全列を文字列にする
-    sheet.getRange(1, 1, sheet.getMaxRows(), def.head.length).setNumberFormat('@');
     sheet.getRange(1, 1, 1, def.head.length).setValues([def.head]);
-    sheet.setFrozenRows(1);
     if (key === 'slots') append_(sheet, DEFAULT_SLOTS_);
     if (key === 'groups') append_(sheet, DEFAULT_GROUPS_);
   });
@@ -67,8 +48,6 @@ function addMissingColumns_(sheet, head) {
   var now = header_(sheet);
   head.filter(function (h) { return now.indexOf(h) < 0; }).forEach(function (h, i) {
     var col = now.length + 1 + i;
-    if (col > sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns());
-    sheet.getRange(1, col, sheet.getMaxRows(), 1).setNumberFormat('@');
     sheet.getRange(1, col).setValue(h);
   });
 }
@@ -79,7 +58,7 @@ function header_(sheet) {
 
 function sheet_(book, key) {
   var s = book.getSheetByName(SHEETS_[key].name);
-  if (!s) throw new Error('「' + SHEETS_[key].name + '」シートがありません。管理者が setup を実行してください');
+  if (!s) throw new Error('「' + SHEETS_[key].name + '」シートがありません。ページを読み込み直してください');
   return s;
 }
 
@@ -92,11 +71,7 @@ function safe_(v) {
 function append_(sheet, rows) {
   if (!rows.length) return;
   var start = sheet.getLastRow() + 1;
-  var missing = start + rows.length - 1 - sheet.getMaxRows();
-  if (missing > 0) sheet.insertRowsAfter(sheet.getMaxRows(), missing);
-  var range = sheet.getRange(start, 1, rows.length, rows[0].length);
-  range.setNumberFormat('@');
-  range.setValues(rows.map(function (r) { return r.map(safe_); }));
+  sheet.getRange(start, 1).setValues(rows.map(function (r) { return r.map(safe_); }));
 }
 
 // 行を見出し名で読む。列の並べ替えに対応する。
@@ -104,7 +79,7 @@ function rows_(book, key) {
   var values = sheet_(book, key).getDataRange().getDisplayValues();
   var head = values.shift().map(function (h) { return h.trim(); });
   SHEETS_[key].head.forEach(function (h) {
-    if (head.indexOf(h) < 0) throw new Error('「' + SHEETS_[key].name + '」シートに「' + h + '」の列がありません。管理者が setup を実行してください');
+    if (head.indexOf(h) < 0) throw new Error('「' + SHEETS_[key].name + '」シートに「' + h + '」の列がありません。ページを読み込み直してください');
   });
   return values.map(function (v, i) {
     var o = { _row: i + 2, _col: function (h) { return head.indexOf(h) + 1; } };

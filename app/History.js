@@ -45,15 +45,15 @@ function apiImportHistory_(text) {
   var head = (rows.shift() || []).map(function (h) { return h.trim(); });
   ['学年', '日付', '相手'].forEach(function (h) { if (head.indexOf(h) < 0) throw new Error('1行目に「' + h + '」の見出しが必要です'); });
 
-  return withLock_(function (book) {
+  return withBook_(function (book) {
     ensureSheets_(book);
     var now = focusPerson_(readRoster_(book));
     if (!now) throw new Error('先に「注目する選手を変える」で選手を選んでください');
     if (!now.id) {
-      now.id = 'P' + Utilities.getUuid().slice(0, 8);
+      now.id = 'P' + newId_();
       setCell_(sheet_(book, 'players'), now.row, '選手ID', now.id);
     }
-    PropertiesService.getScriptProperties().setProperty('FOCUS_ID', now.id);
+    saveSetting_('FOCUS_ID', now.id);
     var sheet = sheet_(book, 'old');
     var seen = {};
     rows_(book, 'old').forEach(function (r) { seen[[r['選手ID'], r['日付'], nameKey_(r['相手'])].join('|')] = true; });

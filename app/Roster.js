@@ -28,7 +28,7 @@ function logGroups_(book, rows) {
   var changed = rows.filter(function (r) { return r._groupBefore !== undefined && r._groupBefore !== (r['グループ'] || ''); });
   if (!changed.length) return;
   if (!book.getSheetByName(SHEETS_.history.name)) ensureSheets_(book);
-  var now = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm');
+  var now = nowText_();
   append_(sheet_(book, 'history'), changed.map(function (r) {
     return [now, num_(r['背番号']), r['名前'] || '', r._groupBefore || '未分類', r['グループ'] || '未分類'];
   }));
@@ -57,7 +57,7 @@ function apiSavePlayer_(ref, input) {
   if (!v['背番号'] && !v['名前']) throw new Error('背番号か名前を入れてください');
   if (v['区分'] && LINES_.indexOf(v['区分']) < 0) throw new Error('区分が正しくありません');
 
-  return withLock_(function (book) {
+  return withBook_(function (book) {
     checkGroup_(book, v['グループ']);
     var sheet = sheet_(book, 'players');
     var roster = rows_(book, 'players');
@@ -69,21 +69,19 @@ function apiSavePlayer_(ref, input) {
     if (other) sheet.deleteRow(other._row);
     if (!ref) appendPlayers_(sheet, [target]);
     logGroups_(book, [target]);
-    SpreadsheetApp.flush();
     return load_(book, 'edit');
   });
 }
 
 function apiMoveGroup_(refs, group) {
   if (!refs || !refs.length) throw new Error('選手を選んでください');
-  return withLock_(function (book) {
+  return withBook_(function (book) {
     checkGroup_(book, group);
     var sheet = sheet_(book, 'players');
     var roster = rows_(book, 'players');
     var moved = refs.map(function (ref) { return findRef_(roster, ref); });
     moved.forEach(function (row) { setField_(sheet, row, 'グループ', group); });
     logGroups_(book, moved);
-    SpreadsheetApp.flush();
     return load_(book, 'edit');
   });
 }
@@ -106,7 +104,7 @@ function apiImportCsv_(text) {
   if (head.indexOf('背番号') < 0 && head.indexOf('名前') < 0) throw new Error('1行目に「背番号」か「名前」の見出しが必要です');
   var fields = EDITABLE_.filter(function (f) { return head.indexOf(f) >= 0 && f !== '背番号'; });
 
-  return withLock_(function (book) {
+  return withBook_(function (book) {
     var sheet = sheet_(book, 'players');
     var roster = rows_(book, 'players');
     var removed = [];

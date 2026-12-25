@@ -114,17 +114,6 @@ test('シートの直接編集を反映し、名簿の再取込で保存ポジ�
   assert.equal(new Set(v.stages.first.map(a => a.number)).size, 11);
 });
 
-test('データ用シートを差し替えられる', () => {
-  const g = app();
-  const old = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
-  g.props.SPREADSHEET_ID = 'https://docs.google.com/spreadsheets/d/personal_1-a/edit#gid=0';
-  g.setup();
-  assert.equal(g.props.SPREADSHEET_ID, 'personal_1-a');
-  assert.deepEqual(g.call('apiLoad').matches, []);
-  g.props.SPREADSHEET_ID = 'first';
-  assert.equal(g.call('apiOpen', old).match.id, old);
-});
-
 const NAMES = '名前,区分,グループ\n見本 甲,GK,Blue\n見本 乙,DF,White\n';
 const numbersOnly = () => { const g = load(); g.setup(); g.call('apiImportCsv', '背番号,基本ポジション\n80,GK\n58,左SB\n'); return g; };
 
@@ -188,70 +177,89 @@ test('グループの変更は、移動・編集・CSVのどれでも履歴に�
   ]);
 });
 
-test('タイトルはスプレッドシートの名前になる', () => {
-  const g = load();
-  g.setup();
-  g.book.name = '新しい名前';
-  assert.equal(g.call('apiLoad').title, '新しい名前');
-});
-
-test('合言葉がないと、どの操作もデータを返さない', () => {
-  const g = app();
-  for (const key of ['', undefined, null, 'wrong-wrong', g.props.EDIT_KEY.slice(0, 11), {}, ['x']]) {
-    for (const fn of Object.keys(g.API_)) {
-      delete g.props.FAILS;
-      const r = g.post(key, fn, 'M1');
-      assert.equal(r.ok, false);
-      assert.equal(r.code, 'bad_key');
-      assert.equal(r.value, undefined);
+test('通行証がない・書き換えた・期限切れなら、何も返さない', () => {
+  const g = app(), good = g.login('owner@example.com');
+  const [body, mac] = good.split('.');
+  const other = Buffer.from('owner@example.com|9999999999999').toString('base64url');
+  for (const t of ['', undefined, null, {}, ['x'], 'x.y', body, body + '.', '.' + mac, other + '.' + mac, body + '.' + mac.slice(0, -1)]) {
+    for (const fn of ['load', 'save', 'setup']) {
+      const r = g.post(t, { fn, ops: [] });
+      assert.deepEqual([r.ok, r.code, r.sheets], [false, 'login', undefined]);
     }
   }
-  g.props.EDIT_KEY = '';
-  delete g.props.VIEW_KEY;
-  delete g.props.FAILS;
-  assert.equal(g.post('', 'apiLoad').code, 'bad_key');
-  assert.equal(g.post('　 ', 'apiLoad').code, 'bad_key');
-  g.props.EDIT_KEY = '7';
-  assert.equal(g.post('7', 'apiLoad').role, 'edit');
+  assert.equal(g.post(good, { fn: 'load' }).ok, true);
+  g.gas.DAYS_ = -1;
+  assert.equal(g.post(g.login('owner@example.com'), { fn: 'load' }).code, 'login');
 });
 
-test('短い合言葉で入れ、まちがいが続くと正しい合言葉でも止まる', () => {
+test('共有した人だけが読め、外すとすぐ読めなくなる', () => {
   const g = app();
-  g.props.EDIT_KEY = 'abc123';
-  assert.equal(g.post('abc123', 'apiLoad').role, 'edit');
-  for (let i = 0; i < 10; i++) assert.equal(g.post('zzz' + (100 + i), 'apiLoad').code, 'bad_key');
-  for (const key of ['abc123', 'zzz999', g.props.VIEW_KEY]) {
-    const r = g.post(key, 'apiLoad');
-    assert.equal(r.code, 'locked');
-    assert.equal(r.value, undefined);
+  assert.throws(() => g.as('stranger@example.com', 'apiLoad'), /共有されていません/);
+  const t = g.login('editor@example.com');
+  assert.equal(g.post(t, { fn: 'load' }).role, 'edit');
+  g.shared.editors = [];
+  assert.equal(g.post(t, { fn: 'load' }).sheets, undefined);
+  g.shared.viewers.push('editor@example.com');
+  assert.equal(g.post(t, { fn: 'load' }).role, 'view');
+});
+
+test('データ用の窓口を他人が開いても、通行証は出ない', () => {
+  const g = app();
+  for (const active of ['', 'stranger@example.com']) {
+    g.gas.who = { active, effective: 'owner@example.com' };
+    assert.ok(!g.gas.doGet().text.includes('#t='));
   }
-  g.props.FAILS = JSON.stringify({ since: Date.now() - 3601000, count: 10 });
-  assert.equal(g.post('abc123', 'apiLoad').role, 'edit');
 });
 
-test('見るだけの合言葉では変更できない', () => {
+test('閲覧者は変更できず、注目選手のシートも届かない', () => {
   const g = app();
-  assert.equal(g.post(g.props.VIEW_KEY, 'apiLoad').role, 'view');
-  for (const fn of Object.keys(g.API_).filter(k => g.API_[k])) assert.match(g.post(g.props.VIEW_KEY, fn).error, /見るだけ/);
-  for (const fn of ['setup', 'constructor', 'book_', 'toString']) assert.match(g.post(g.props.EDIT_KEY, fn).error, /知らない操作/);
+  const id = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
+  g.call('apiSetFocus', '43');
+  g.call('apiSaveRecord', id, '43', { 良かったところ: 'ひみつのメモ' });
+  const t = g.login('viewer@example.com'), r = g.post(t, { fn: 'load' });
+  assert.equal(r.role, 'view');
+  assert.ok(!JSON.stringify(r).includes('ひみつ'));
+  assert.deepEqual(['個人記録', '出場履歴', '設定'].filter(n => r.sheets[n]), []);
+  assert.match(g.post(t, { fn: 'save', rev: r.rev, ops: [['set', '選手', 2, 1, [['1']]]] }).error, /見るだけ/);
+  for (const fn of Object.keys(g.API_).filter(k => g.API_[k])) assert.throws(() => g.as('viewer@example.com', fn), /見るだけ/);
+  assert.equal(g.as('viewer@example.com', 'apiLoad').focus, null);
+  assert.ok(g.as('viewer@example.com', 'apiOpen', id).stages.first);
 });
 
-test('setupは合言葉を作り、2回目は変えない', () => {
-  const g = load();
-  g.setup();
-  const { EDIT_KEY, VIEW_KEY } = g.props;
-  assert.match(EDIT_KEY, /^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/);
-  assert.notEqual(EDIT_KEY, VIEW_KEY);
-  g.setup();
-  assert.deepEqual([g.props.EDIT_KEY, g.props.VIEW_KEY], [EDIT_KEY, VIEW_KEY]);
+test('ほかの人が先に変えていたら保存しない。おかしな内容も断る', () => {
+  const g = app(), t = g.login('owner@example.com'), snap = g.post(t, { fn: 'load' });
+  const op = ['set', '選手', 2, 2, [['書き換え']]];
+  g.sheets['選手'].v[3][1] = '手で直した';
+  const r = g.post(t, { fn: 'save', rev: snap.rev, ops: [op] });
+  assert.deepEqual([r.ok, r.code, r.sheets['選手'][3][1]], [false, 'stale', '手で直した']);
+  assert.ok(!JSON.stringify(g.sheets['選手'].v).includes('書き換え'));
+  for (const bad of [['set', '選手', 2, 1, [['=1+1']]], ['set', '選手', 0, 1, [['a']]], ['del', '選手', 1, 1], ['set', '選手', 2, 1, [['a'], ['a', 'b']]], ['drop', '選手'], 'x']) {
+    assert.match(g.post(t, { fn: 'save', rev: r.rev, ops: [bad] }).error, /正しくありません/);
+  }
+  assert.equal(g.post(t, { fn: 'save', rev: r.rev, ops: [op] }).sheets['選手'][1][1], '書き換え');
 });
 
-test('窓口は画面を返さず、外から呼べる関数を増やさない', () => {
-  const src = fs.readdirSync(path.join(__dirname, '../gas')).filter(f => f.endsWith('.js'))
-    .map(f => fs.readFileSync(path.join(__dirname, '../gas', f), 'utf8')).join('\n');
-  assert.ok(!/HtmlService\./.test(src));
+test('最初の記録は1回だけ取り込む', () => {
+  const g = app(), t = g.login('owner@example.com');
+  g.gas.SEED_ = { focus: '58', history: '学年,日付,相手,出場時間帯\n1,2025/5/3,A高校,3本目\n' };
+  assert.equal(g.post(g.login('viewer@example.com'), { fn: 'load' }).seed, undefined);
+  const snap = g.post(t, { fn: 'load' });
+  const { ops } = g.run_(snap, 'edit', 'apiSeed', [snap.seed]);
+  assert.equal(g.post(t, { fn: 'save', rev: snap.rev, ops, seeded: true }).seed, undefined);
+  const f = g.call('apiLoad').focus;
+  assert.deepEqual([f.number, f.matches.length], ['58', 1]);
+});
+
+test('準備は何度しても、2回目は何も変えない', () => {
+  const g = app(), t = g.login('owner@example.com');
+  assert.deepEqual(plain(g.run_(g.post(t, { fn: 'load' }), 'edit', 'apiInit', []).ops), []);
+});
+
+test('外から呼べる関数を増やさず、公開するファイルに個別の情報を書かない', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../gas/Window.js'), 'utf8');
   const open = [...src.matchAll(/^function (\w+)/gm)].map(m => m[1]).filter(n => !n.endsWith('_'));
-  assert.deepEqual(open.sort(), ['doGet', 'doPost', 'setup']);
+  assert.deepEqual(open.sort(), ['doGet', 'doPost']);
+  assert.match(src, /var SEED_ = null;/);
 });
 
 const focusOf = (g, n) => g.call('apiSetFocus', n).focus.matches[0];
@@ -285,19 +293,6 @@ test('個人の記録は上書きされ、行が増えない', () => {
   assert.deepEqual([m.rating, m.assists, m.good, m.minutes, m.estimated], ['5', '', '=よく走った', 60, false]);
   assert.throws(() => g.call('apiSaveRecord', id, '43', { 評価: '6' }), /評価/);
   assert.throws(() => g.call('apiSaveRecord', 'Mない', '43', {}), /見つかりません/);
-});
-
-test('見るだけの合言葉には、注目選手の番号も記録も返さない', () => {
-  const g = app();
-  const id = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
-  g.call('apiSetFocus', '43');
-  g.call('apiSaveRecord', id, '43', { 良かったところ: 'ひみつのメモ' });
-  for (const args of [[], ['edit'], ['edit', 'edit']]) {
-    const r = g.post(g.props.VIEW_KEY, 'apiLoad', ...args);
-    assert.equal(r.value.focus, null);
-    assert.ok(!JSON.stringify(r).includes('ひみつ'));
-  }
-  assert.ok(!JSON.stringify(g.post(g.props.VIEW_KEY, 'apiOpen', id)).includes('ひみつ'));
 });
 
 // ---- 名前の中継と公式戦の番号 ----
@@ -362,7 +357,7 @@ test('公式戦の番号を、いつもの背番号に読み替える', () => {
 
 test('番号だけの文面は、読み替えの前後で変わらない', () => {
   const g = app();
-  const players = g.readPlayers_(g.book);
+  const players = g.call('apiLoad').players;
   assert.equal(g.translate_(EXAMPLE, players, {}).text, g.normalizeText_(EXAMPLE));
 });
 
@@ -406,17 +401,6 @@ test('新学年に切り替えても、過去の試合の名前は変わらな�
   assert.equal(g.call('apiSetFocus', '80').focus.matches.length, 1);   // 途中から入った人に、前の年度の試合は出ない
 });
 
-test('切り替えの途中で失敗したら、元のままにする', () => {
-  const g = named();
-  g.today_ = () => '2027-04-01';
-  const sheet = g.sheets['選手'], real = sheet.getRange.bind(sheet);
-  sheet.getRange = (r, c, n, w) => { const x = real(r, c, n, w); if (r === 2 && n > 1) x.setValues = () => { throw new Error('失敗'); }; return x; };
-  assert.throws(() => g.call('apiNewYear', 2026), /失敗/);
-  sheet.getRange = real;
-  assert.deepEqual([g.call('apiLoad').year, g.call('apiLoad').players.length], [2026, 13]);
-  assert.equal(g.call('apiNewYear', 2026).year, 2027);
-});
-
 // ---- アプリより前の記録 ----
 test('前の記録を取り込み、学年ごとに出す', () => {
   const g = named();
@@ -438,5 +422,4 @@ test('前の記録を取り込み、学年ごとに出す', () => {
   g.today_ = () => '2027-04-01';
   f = g.call('apiNewYear', 2026).focus;
   assert.deepEqual([f.grade, f.matches.length], ['3', 6]);
-  assert.ok(!JSON.stringify(g.post(g.props.VIEW_KEY, 'apiLoad')).includes('A高校'));
 });

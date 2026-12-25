@@ -61,7 +61,7 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
 #login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
-#logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
+#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
 #nav button { padding:8px 2px; font-size:14px; white-space:nowrap; }
 #fHead { font-size:20px; font-weight:700; } #fHead small { font-size:14px; font-weight:400; color:var(--sub); }
 #fSum { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; } #fSum div { display:flex; flex-direction:column-reverse; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 4px; text-align:center; }
@@ -78,13 +78,15 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   <h1 id="appTitle">試合記録</h1>
   <div id="msg" role="status" hidden></div>
 
-  <form id="login" hidden>
-    <b>はじめに合言葉を入れてください</b>
-    <p>この端末で1回入れれば、次からは要りません。合言葉はこの端末の中にだけ保存されます。</p>
-    <label id="urlBox">窓口のURL<input id="apiUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
-    <label>合言葉<input id="key" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
-    <button class="go">はじめる</button>
-  </form>
+  <div id="login" hidden>
+    <b>Googleでログインしてください</b>
+    <p>スプシを共有されたGoogleアカウントの人だけが見られます。</p>
+    <a class="go" id="loginGo">Googleでログイン</a>
+    <details id="codeBox"><summary>ログインコードを貼る</summary>
+      <label>ログインコード<input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <button id="codeGo">このコードで入る</button>
+    </details>
+  </div>
 
   <div id="app" hidden>
   <div id="yearBar" class="edit" hidden><b>4月になりました。</b>名簿を新学年に切り替えてください <button id="yearGo">切り替えへ</button></div>
@@ -167,7 +169,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     </details>
   </div>
 
-  <button id="logout">この端末から合言葉を消す</button>
+  <button id="logout">この端末からログアウト</button>
   </div>
 
   <dialog id="edit"><form method="dialog" id="form">
@@ -203,64 +205,81 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="row"><button type="button" id="recCancel">やめる</button><button class="go" id="recSave" type="submit">保存</button></div>
   </form></dialog>
 </main>
+<script src="app/Store.js"></script>
+<script src="app/Book.js"></script>
+<script src="app/Parser.js"></script>
+<script src="app/Placement.js"></script>
+<script src="app/Names.js"></script>
+<script src="app/Years.js"></script>
+<script src="app/Focus.js"></script>
+<script src="app/History.js"></script>
+<script src="app/Roster.js"></script>
+<script src="app/Api.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const STAGES = { first: '前半', second: '後半', after: '交代後' };
 let data = null, stage = 'first', picked = null, history = [], busy = false;
 let all = { players: [], groups: [], slots: [], matches: [], history: [], focus: null }, focusStale = false, histMax = 50, chosen = new Set(), editing = null, stale = false;
 
-// 窓口(GAS)のURL。合言葉がないとデータは返らない。合言葉はここに書かない。
-const API_URL = '';
-const LS = { key: 'fmt_key', url: 'fmt_url', cache: 'fmt_cache' };
-const apiUrl = () => API_URL || localStorage.getItem(LS.url) || '';
-let role = 'view', opened = false;
+// 窓口(GAS)のURL。共有されていない人が開いても、データは返らない。
+const LOGIN_URL = '';
+const DATA_URL = '';
+const LS = { pass: 'fmt_pass', cache: 'fmt_cache' };
+let role = 'view', opened = false, snap = null;
 
-async function call(fn, ...args) {
+async function post(body) {
   let r;
   try {
-    const res = await fetch(apiUrl(), { method: 'POST', body: JSON.stringify({ key: localStorage.getItem(LS.key), fn, args }) });
+    const res = await fetch(DATA_URL, { method: 'POST', body: JSON.stringify({ t: localStorage.getItem(LS.pass), ...body }) });
     r = JSON.parse(await res.text());
   } catch (e) {
     throw new Error(navigator.onLine ? '窓口(GAS)につながりません。続くときは窓口のデプロイを確認してください' : '電波を確認して、もう一度試してください');
   }
-  if (r.code === 'bad_key') forget();
-  if (!r.ok) throw new Error(r.error);
-  role = r.role;
-  document.body.classList.toggle('view', role !== 'edit');
-  return r.value;
+  if (r.code === 'login') { forget(); throw new Error(r.error); }
+  if (r.sheets) {
+    snap = r; role = r.role;
+    document.body.classList.toggle('view', role !== 'edit');
+  }
+  if (!r.ok && r.code !== 'stale') throw new Error(r.error);
+  return r;
 }
-// 合言葉と、保存してある名簿を端末から消す
+// 手元の写しの上で操作し、変更があれば窓口に送る。先に変えた人がいれば、最新の写しでやり直す
+async function call(fn, ...args) {
+  if (!snap) await post({ fn: 'load' });
+  for (let i = 0; i < 3; i++) {
+    const { value, ops } = run_(snap, role, fn, args);
+    if (!ops.length || (await post({ fn: 'save', rev: snap.rev, ops, seeded: fn === 'apiSeed' })).ok) return value;
+  }
+  throw new Error('ほかの人が続けて変えています。少し待ってやり直してください');
+}
+async function fresh(fn, ...args) {
+  await post({ fn: 'load' });
+  return call(fn, ...args);
+}
+// 通行証と、保存してある名簿を端末から消す
 function forget() {
-  localStorage.removeItem(LS.key);
+  localStorage.removeItem(LS.pass);
   localStorage.removeItem(LS.cache);
-  data = null; history = []; opened = false;
+  data = null; history = []; opened = false; snap = null;
   $('view').hidden = true;
   setAll({ title: '試合記録', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
   screen();
 }
 function screen() {
-  const inside = !!localStorage.getItem(LS.key) && !!apiUrl();
+  const inside = !!localStorage.getItem(LS.pass);
   $('login').hidden = inside;
   $('app').hidden = !inside;
-  $('urlBox').hidden = !!API_URL;
-  $('apiUrl').value = localStorage.getItem(LS.url) || '';
 }
-$('login').onsubmit = e => {
-  e.preventDefault();
-  const url = $('apiUrl').value.trim();
-  if (!API_URL) {
-    if (!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(url)) return say('窓口のURLの形が違います。/exec で終わるURLを入れてください', true);
-    localStorage.setItem(LS.url, url);
-  }
-  localStorage.setItem(LS.key, $('key').value.trim());
-  work('確認中…', async () => {
-    try { await loadList(); }
-    catch (err) { forget(); throw err; }
-    $('key').value = '';
-    screen();
-  });
+$('loginGo').href = LOGIN_URL;
+$('codeGo').onclick = () => {
+  const c = $('code').value.trim();
+  if (!c) return;
+  $('code').value = '';
+  localStorage.setItem(LS.pass, c);
+  screen();
+  work('確認中…', loadList);
 };
-$('logout').onclick = () => { if (confirm('この端末から合言葉と名簿を消しますか？')) { forget(); say(''); } };
+$('logout').onclick = () => { if (confirm('この端末からログアウトし、保存してある名簿も消しますか？')) { forget(); say(''); } };
 
 function say(text, err) {
   $('msg').textContent = text || '';
@@ -361,7 +380,7 @@ function swap(at, a, b, restore, done) {
       return '保存しました';
     } catch (e) {
       history = [];
-      show(await call('apiOpen', id), true);
+      show(await fresh('apiOpen', id), true);
       throw e;
     }
   });
@@ -374,7 +393,7 @@ $('undo').onclick = () => {
 };
 $('reload').onclick = () => work('読み込み中…', async () => {
   history = [];
-  show(await call('apiOpen', data.match.id), true);
+  show(await fresh('apiOpen', data.match.id), true);
   return '最新の配置です';
 });
 const create = map => async () => {
@@ -385,7 +404,7 @@ const create = map => async () => {
   show(r);
   $('newBox').open = false;
   $('official').checked = false;
-  await loadList();
+  await redraw();
   return r.notice || '作成しました';
 };
 $('create').onclick = () => work('作成中…', create({}));
@@ -437,18 +456,25 @@ async function readCsv(id) {
 }
 $('oldImport').onclick = () => work('取り込み中…', async () => {
   const r = await call('apiImportHistory', await readCsv('oldCsv'));
-  await loadList();
+  await redraw();
   $('oldBox').open = false;
   return `${r.added}試合を取り込みました` + (r.same ? `。登録済み${r.same}件` : '') + (r.skipped ? `。日付・相手・学年がなく飛ばした行${r.skipped}件` : '');
 });
 $('import').onclick = () => work('取り込み中…', async () => {
   const r = await call('apiImportCsv', await readCsv('csv'));
   stale = true;
-  await loadList();
+  await redraw();
   if (r.conflicts) throw new Error(`追加${r.added}人、更新${r.updated}人。背番号 ${r.conflicts.join('、')} は別の選手が使っているため取り込んでいません`);
   return `追加${r.added}人、更新${r.updated}人` + (r.skipped ? `、背番号がなく飛ばした行${r.skipped}件` : '');
 });
+// 編集者が開いたときは、足りないシートを作り、最初の1回だけ窓口に入れてある記録を取り込む
 async function loadList() {
+  await post({ fn: 'load' });
+  if (role === 'edit') await call('apiInit');
+  if (snap.seed) await call('apiSeed', snap.seed);
+  await redraw();
+}
+async function redraw() {
   const d = await call('apiLoad');
   setAll(d);
   localStorage.setItem(LS.cache, JSON.stringify({ role, d }));
@@ -456,7 +482,7 @@ async function loadList() {
 }
 function setAll(d) {
   all = d;
-  $('appTitle').textContent = d.title;   // スプシの名前。ログインした人にだけ出る
+  $('appTitle').textContent = d.title;   // スプシの名前。共有した人にだけ出る
   chosen.clear();
   const opts = d.matches.map(m => {
     const o = el('option', [m.date, m.title, m.opponent && 'vs ' + m.opponent].filter(Boolean).join(' ') || m.id);
@@ -605,7 +631,7 @@ function drawFocus() {
   $('fPick').value = f ? f.number : '';
   $('fSum').replaceChildren(); $('fList').replaceChildren(); $('fPos').textContent = ''; $('fGrade').hidden = true;
   if (role !== 'edit') return;
-  if (!f) { $('fHead').textContent = all.slots.length ? '窓口のコードが古いため表示できません。新しい gas_code.txt を貼り、「新バージョン」でデプロイしてください' : ''; return; }
+  if (!f) { $('fHead').textContent = all.slots.length ? '' : ''; return; }
   if (!f.number && !f.name) { $('fHead').textContent = '下の「注目する選手を変える」から選んでください'; return; }
   const p = f.number && all.players.find(x => x.number === f.number);
   $('fHead').textContent = (f.number + ' ' + (f.name || '名前なし')).trim() + ' ';
@@ -751,7 +777,7 @@ function go(page) {
   for (const b of $('nav').children) b.setAttribute('aria-pressed', b.dataset.page === page);
   for (const p of ['focus', 'match', 'players', 'groups']) $(p).hidden = p !== page;
   document.querySelector('main').classList.toggle('wide', page === 'groups');
-  if (page === 'focus' && focusStale) work('読み込み中…', loadList);
+  if (page === 'focus' && focusStale) work('読み込み中…', redraw);
   if (page === 'match' && stale && data) $('reload').click();
 }
 for (const b of $('nav').children) b.onclick = () => { if (!busy) { say(''); go(b.dataset.page); } };
@@ -759,6 +785,13 @@ for (const b of document.querySelectorAll('.fresh')) b.onclick = () => work('読
 go('match');
 const now = new Date();
 $('date').value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+// ログインから戻ったら、通行証をしまってURLから消す
+const pass = location.hash.match(/^#t=([\w.-]+)$/);
+if (pass) {
+  localStorage.setItem(LS.pass, pass[1]);
+  window.history.replaceState(null, '', location.pathname + location.search);
+}
+['fmt_key', 'fmt_url'].forEach(k => localStorage.removeItem(k));   // 前の版の合言葉
 // 前回の名簿をすぐ出してから、最新を取りに行く
 screen();
 if (!$('app').hidden) {
