@@ -45,7 +45,7 @@ function parseMessage_(text) {
   var senders = senders_(text);
   var r = {
     date: '', title: '', opponent: '', halfScore: '',
-    first: [], second: [], hasSecond: false, secondAt: '', subs: [], goals: [], warnings: []
+    first: [], second: [], hasSecond: false, firstAt: '', kickoff: false, halfAt: '', secondAt: '', endAt: '', subs: [], goals: [], warnings: []
   };
   var LIST = '\\d{1,3}(?:\\s*\\.\\s*\\d{1,3})*\\s*\\.?';
   var state = 'start';   // start / first / half / second / end
@@ -72,6 +72,11 @@ function parseMessage_(text) {
       body = t[2];
     }
     if (/送信を取り消しました/.test(body)) return;
+    if (state === 'start' || state === 'first') {
+      // 「前半開始」の時刻があればそれを、なければ最初のメンバーの連絡の時刻を、前半の始まりとみなす
+      if (/前半開始|試合開始|キックオフ/.test(body)) { r.firstAt = time; r.kickoff = true; }
+      else if (!r.firstAt) r.firstAt = time;
+    }
 
     // 番号だけの行
     if (new RegExp('^' + LIST + '$').test(body)) {
@@ -108,11 +113,12 @@ function parseMessage_(text) {
     var score = body.match(/(\d{1,2})\s*[-‐−–ー]\s*(\d{1,2})/);
     if (/前半終了|ハーフタイム/.test(body)) {
       state = 'half';
+      r.halfAt = time;
       target = null;
       if (score) r.halfScore = score[1] + '-' + score[2];
       return;
     }
-    if (/試合終了|後半終了/.test(body)) { state = 'end'; target = null; return; }
+    if (/試合終了|後半終了/.test(body) || (state === 'second' && /(^|\s)終了/.test(body))) { r.endAt = time; state = 'end'; target = null; return; }
 
     // 行末に番号の並びが続く場合もある
     var tail = body.match(/(?:^|\s)(\d{1,3}(?:\s*\.\s*\d{1,3})+\s*\.?)$/);

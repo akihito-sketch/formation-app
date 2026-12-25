@@ -286,7 +286,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label>アシスト<input name="アシスト" inputmode="numeric" maxlength="2"></label>
     <label>良かったところ<textarea name="良かったところ" maxlength="500"></textarea></label>
     <label>次の課題<textarea name="次の課題" maxlength="500"></textarea></label>
-    <label>前半・後半それぞれの長さ(分)<input name="ハーフの長さ" inputmode="numeric" maxlength="2"></label>
+    <label>前半・後半それぞれの長さ(分) 空欄なら連絡の時刻から計算<input name="ハーフの長さ" inputmode="numeric" maxlength="2"></label>
     <label>出場時間(分) 空欄なら連絡の時刻から計算<input name="出場時間" inputmode="numeric" maxlength="3"></label>
     <p id="recErr" role="alert"></p>
     <div class="row"><button type="button" id="recCancel">やめる</button><button class="go" id="recSave" type="submit">保存</button></div>
@@ -879,6 +879,7 @@ function roleText(m) {
   const at = Object.keys(POS).filter(k => m.slots[k]).map(k => POS[k] + ' ' + m.slots[k]);
   return [...at, ...m.events.map(e => (e.time + ' ' + e.type).trim())].join(' / ');
 }
+const minText = m => m.minutes === null ? '不明' : (m.estimated ? '約' : '') + m.minutes + '分' + (m.parts ? '(前半' + m.parts[0] + '分・後半' + m.parts[1] + '分)' : '');
 const nameText = m => [m.title || (m.old && '(相手未記入)'), m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
 const vsText = m => [m.date, nameText(m)].filter(Boolean).join('  ');
 const dayOf = m => {
@@ -971,8 +972,8 @@ function drawFocus() {
     if (m.old) c.append(el('p', [m.time && '出場: ' + m.time, m.slots.old, m.note && '記録: ' + m.note].filter(Boolean).join('\n')));
     else if (m.played) c.append(el('p', roleText(m)));
     const facts = [m.goals && '得点 ' + m.goals, Number(m.assists) && 'アシスト ' + m.assists,
-      m.played && m.minutes !== null && (m.estimated ? '約' : '') + m.minutes + '分', m.rating && '評価 ' + '★'.repeat(m.rating)].filter(Boolean);
-    if (facts.length) c.append(el('p', facts.join('　')));
+      m.played && '出場時間 ' + minText(m), m.rating && '評価 ' + '★'.repeat(m.rating)].filter(Boolean);
+    if (facts.length) c.append(el('p', facts.join(' / ')));
     if (m.good) c.append(el('p', '良かった: ' + m.good));
     if (m.next) c.append(el('p', '課題: ' + m.next));
     if (m.old) {
@@ -1000,7 +1001,8 @@ function drawMine() {
     return POS[k] + ' ' + (a ? data.slots.find(s => s.id === a.slotId).name : 'ベンチ');
   });
   const g = data.goals.filter(x => x.number === n).length;
-  $('mine').textContent = '★ ' + full(n) + '  ' + at.join(' → ') + (g ? '  得点 ' + g : '');
+  const f = all.focus.matches.find(x => x.id === data.match.id);
+  $('mine').textContent = '★ ' + full(n) + '  ' + at.join(' → ') + (g ? '  得点 ' + g : '') + (f && f.played ? '  出場時間 ' + minText(f) : '');
 }
 
 $('rename').onclick = () => {
@@ -1065,12 +1067,12 @@ $('oldDelete').onclick = () => { if (confirm(vsText(oldFor) + '\n\nこの試合�
 let recFor = null;
 function openRec(m) {
   recFor = m;
-  const f = $('recForm').elements, last = all.focus.matches.find(x => x.half);
+  const f = $('recForm').elements;
   $('recTitle').textContent = vsText(m);
   $('recErr').textContent = '';
   f['評価'].value = m.rating; f['アシスト'].value = m.assists;
   f['良かったところ'].value = m.good; f['次の課題'].value = m.next;
-  f['ハーフの長さ'].value = m.half || (last ? last.half : '');
+  f['ハーフの長さ'].value = m.half;
   f['出場時間'].value = m.fixedMinutes;
   $('rec').showModal();
 }

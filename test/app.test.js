@@ -614,3 +614,19 @@ test('履歴の試合に文面から図を付けると1試合にまとまり、�
   const m = ms.find(x => x.id === v.match.id);
   assert.deepEqual([m.team, m.goals, m.played, !!m.old], ['イエロー', 1, true, false]);
 });
+
+test('出場時間を連絡の時刻から計算する', () => {
+  const g = app(), end = EXAMPLE + '\n12:53 連絡者 終了 4-0\n3位になりました。';
+  const calc = (text, n) => {
+    const v = g.call('apiCreate', text, '2026-12-25');
+    g.call('apiSetFocus', n);
+    const m = g.call('apiLoad').focus.matches.find(x => x.id === v.match.id);
+    return [m.minutes, m.parts];
+  };
+  assert.deepEqual(calc(end, '58'), [47, [29, 18]]);
+  assert.deepEqual(calc(end, '43'), [61, [29, 32]]);
+  assert.deepEqual(calc(end, '27'), [14, [0, 14]]);
+  assert.deepEqual(calc(end.replace('11:47', '11:10'), '43'), [64, [32, 32]]);   // メンバーの連絡がずっと前
+  assert.deepEqual(calc(end.replace('12:16', '12:06 連絡者 in 27\nout 58\n12:16'), '58')[1][0], 19);   // 前半の交代
+  assert.deepEqual(calc(EXAMPLE.replace(/12:16.*\n/, ''), '43'), [null, null]);   // 時刻が足りない
+});
