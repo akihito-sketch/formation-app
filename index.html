@@ -53,7 +53,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .p span { position:relative; display:inline-block; max-width:100%; padding:2px 7px; border-radius:5px; background:#fff; color:var(--ink); font-size:12px; font-weight:700; overflow-wrap:anywhere; }
 .kit青 .p:not(.empty) .kit { fill:#1f5fe0; } .kit青 .p:not(.empty):not(.keeper) b { color:#fff; } .kitピンク .p:not(.empty) .kit { fill:#e6257c; } .kitピンク .p:not(.empty):not(.keeper) b { color:#fff; }
 #pitch .p.keeper:not(.empty) .kit { fill:#b8ee2f; }
-.p span.g3,.ink .g3,#bench .g3,.g3 .nm { color:#1746c7 !important; } .p span.g2,.ink .g2,#bench .g2,.g2 .nm { color:#bd1515 !important; } .p span.g1,.ink .g1,#bench .g1,.g1 .nm { color:#08702f !important; }
+.seg .g3,#plist h3.g3,.p span.g3,.ink .g3,#bench .g3,.g3 .nm { color:#1746c7 !important; } .seg .g2,#plist h3.g2,.p span.g2,.ink .g2,#bench .g2,.g2 .nm { color:#bd1515 !important; } .seg .g1,#plist h3.g1,.p span.g1,.ink .g1,#bench .g1,.g1 .nm { color:#08702f !important; }
 .key.lim { border:1px solid #b99ab9; } .ink { display:flex; gap:12px; font-size:13px; font-weight:700; } #boardBox .ink { padding:10px 16px 0; } #boardBox .ink span { background:#fff; border-radius:5px; padding:0 8px; }
 .shot { position:relative; display:grid; place-items:center; min-height:48px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; } .shot input { position:absolute; inset:0; opacity:0; cursor:pointer; } .shot:focus-within { outline:3px solid #2b7de9; }
 #scanNote { font-size:14px; white-space:pre-line; } #scanList section { margin-top:14px; } #scanList h3 { margin:0 0 6px; font-size:14px; } .ask { margin:8px 0; padding:8px; border-radius:10px; background:#fff3df; } .ask canvas { display:block; max-width:100%; height:38px; object-fit:contain; background:#fff; border-radius:6px; } #scanFoot { position:sticky; bottom:-16px; margin:12px -16px -16px; padding:12px 16px; background:#fff; border-top:1px solid var(--line); }
@@ -75,6 +75,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
 .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
 .wide main { max-width:1100px; } html { scrollbar-gutter:stable; } .fresh { white-space:nowrap; }
+.seg { display:flex; gap:4px; margin-top:8px; padding:4px; border-radius:12px; background:#f6dce6; } .seg button { flex:1; min-width:0; padding:4px 2px; border:0; background:transparent; font-size:14px; font-weight:700; white-space:nowrap; } .seg button small { font-weight:400; color:var(--sub); } .seg [aria-pressed=true] { background:#fff; box-shadow:0 1px 3px #2b1a2230; } #pSort { margin-bottom:10px; } #plist h3 { margin:14px 0 6px; font-size:15px; } #plist h3:first-child { margin-top:4px; }
 .pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:6px; padding:7px 10px; border-radius:12px; box-shadow:0 1px 2px #2b1a2214; }
 .pl:disabled { opacity:1; cursor:default; } .pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
 .tag { flex:none; width:32px; border-radius:4px; font-size:12px; font-weight:700; text-align:center; background:#efe6ea; color:#2b1a22; }
@@ -186,7 +187,8 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <select id="fYear" aria-label="名簿の年度"></select>
     <button id="yearMe" class="edit" hidden></button>
     <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add" class="edit">選手を追加</button></span></div>
-    <div class="ink" aria-label="名前の色"><span class="g3">3年</span><span class="g2">2年</span><span class="g1">1年</span></div>
+    <div id="pGrade" class="seg" role="group" aria-label="学年で絞る"></div>
+    <div id="pSort" class="seg" role="group" aria-label="並び順"></div>
   <details id="csvBox" class="edit">
     <summary>名簿をCSVで取り込む</summary>
     <label for="csv">見出し: 背番号, 名前, ふりがな, 学年, 区分, グループ, 限定参加, 基本ポジション。「年度」の列があれば、過去の名簿に入ります</label>
@@ -839,10 +841,21 @@ const meIn = y => all.focus && all.focus.years && all.focus.years[y];
 const gradeIn = y => { const m = meIn(y); return m && m.grade ? `(${m.name.split(/\s/).pop()} ${m.grade}年生)` : ''; };
 const isMe = (p, m) => !!m && p.name === m.name && p.number === m.number;
 $('yearMe').onclick = () => {
-  $('q').value = ''; $('fGroup').value = '*'; drawPlayers();
+  $('q').value = ''; $('fGroup').value = '*'; pGrade = ''; drawPlayers();
   const me = document.querySelector('.pl.mine');
   if (me) me.scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
+// 学年で絞る('' は全員)のと、並び順(no=背番号順、grade=学年・背番号順)。並び順は端末に覚えておく
+let pGrade = '', pSort = localStorage.getItem('fmt_sort') === 'grade' ? 'grade' : 'no';
+function segment(id, items, now, pick) {
+  $(id).replaceChildren(...items.map(([v, text, n, cls]) => {
+    const b = el('button', text, cls);
+    if (n !== undefined) b.append(el('small', ' ' + n));
+    b.setAttribute('aria-pressed', v === now);
+    b.onclick = () => { pick(v); drawPlayers(); };
+    return b;
+  }));
+}
 function drawPlayers() {
   const q = flat($('q').value), g = $('fGroup').value;
   const year = $('fYear').value, list = year ? all.past[year] : all.players;
@@ -854,11 +867,15 @@ function drawPlayers() {
     t.append(el('small', (year || all.year) + '年度'));
     $('yearMe').replaceChildren(shirt(me.number), t, el('b', me.grade ? me.grade + '年生' : '学年なし'));
   }
-  const hit = list.filter(p => (g === '*' || groupOf(p) === g) &&
+  const found = list.filter(p => (g === '*' || groupOf(p) === g) &&
     (!q || (/^\d+$/.test(q) ? p.number === String(Number(q)) : flat(p.name + p.kana).includes(q))))
-    .sort((a, b) => (a.number || 9999) - (b.number || 9999));
+    .sort((a, b) => (pSort === 'grade' ? gradeOf(b) - gradeOf(a) : 0) || (a.number || 9999) - (b.number || 9999));
+  const hit = found.filter(p => !pGrade || gradeOf(p) === pGrade);
+  segment('pGrade', [['', '全員', found.length], ...['3', '2', '1'].map(k => [k, k + '年', found.filter(p => gradeOf(p) === k).length, 'g' + k])], pGrade, v => { pGrade = v; });
+  segment('pSort', [['no', '背番号順'], ['grade', '学年・背番号順']], pSort, v => { pSort = v; localStorage.setItem('fmt_sort', v); });
   $('count').textContent = hit.length + '人' + (year && Number(year) === all.guessed ? '(今もいる選手だけ)' : '');
-  $('plist').replaceChildren(...hit.map(p => {
+  let head = null;   // 学年順のときは、学年の変わり目に見出しを入れる
+  $('plist').replaceChildren(...hit.flatMap(p => {
     const b = el('button', '', 'pl g' + gradeOf(p) + (p.limited ? ' lim' : '') + (isMe(p, me) ? ' mine' : ''));
     const nm = el('span', p.name || '名前なし', 'nm');
     nm.append(el('small', [p.grade && ' ' + p.grade + '年', p.basic && ' ' + p.basic].filter(Boolean).join('')));
@@ -866,7 +883,10 @@ function drawPlayers() {
     group.style.background = (all.groups.find(x => x.name === p.group) || { color: '#fff' }).color;
     b.append(shirt(p.number, p.line === 'GK'), lineTag(p), nm, group);
     if (year) { b.disabled = true; if (!p.group) group.remove(); } else b.onclick = () => openEdit(p);
-    return b;
+    const k = gradeOf(p);
+    if (pSort !== 'grade' || k === head) return [b];
+    head = k;
+    return [el('h3', (k ? k + '年生' : '学年なし') + ' ' + hit.filter(x => gradeOf(x) === k).length + '人', 'g' + k), b];
   }));
   if (!hit.length) $('plist').append(el('p', list.length ? '見つかりません' : 'まだ選手がいません。追加するか、CSVで取り込んでください'));
 }
