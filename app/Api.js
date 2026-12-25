@@ -148,12 +148,14 @@ function apiCreate_(text, date, opts) {
   text = String(text || '').trim();
   if (!text) throw new Error('文面を貼り付けてください');
   if (text.length > 20000) throw new Error('文面が長すぎます');
-  var day = parseMessage_(text).date || (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today_());
+  var day = (opts.old && opts.old.date) || parseMessage_(text).date || (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today_());
 
   return withBook_(function (book) {
     var matches = readMatches_(book);
     var same = matches.filter(function (m) { return m.text === text && m.date === day; })[0];
+    if (opts.old) findOld_(book, opts.old);
     if (same) {
+      linkOld_(book, opts.old, same.id);
       var opened = view_(book, same.id);
       opened.notice = '同じ文面の試合があるため、保存済みの配置を開きました';
       return opened;
@@ -180,11 +182,12 @@ function apiCreate_(text, date, opts) {
     if (changed) ensureSheets_(book);
     if (changed) append_(sheet_(book, 'readings'), Object.keys(t.used).map(function (k) { return [id, k, t.used[k]]; }));
     var row = {
-      '試合ID': id, '日付': day, '大会/TRM': parsed.title, '相手': parsed.opponent, '前半スコア': parsed.halfScore,
+      '試合ID': id, '日付': day, '大会/TRM': parsed.title || (opts.old && !parsed.opponent ? opts.old.title : ''), '相手': parsed.opponent, '前半スコア': parsed.halfScore,
       '元の文面': text, '読み替えた文面': changed ? t.text : ''
     };
     var matchSheet = sheet_(book, 'matches');
     append_(matchSheet, [header_(matchSheet).map(function (h) { return row[h] || ''; })]);
+    linkOld_(book, opts.old, id);
     return view_(book, id);
   });
 }

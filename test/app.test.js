@@ -599,3 +599,18 @@ test('合言葉を続けてまちがえると、正しくてもしばらく入�
   assert.equal(g.post('', { fn: 'enter', word: '1' }).ok, true);
   assert.equal(g.props.WORD_MISS, undefined);
 });
+
+test('履歴の試合に文面から図を付けると1試合にまとまり、履歴の内容も残る', () => {
+  const g = app();
+  g.sheets['出場履歴'].v[0] = g.sheets['出場履歴'].v[0].filter(h => h !== '試合ID');   // 前の版で作ったシート
+  g.call('apiSetFocus', '58');
+  g.call('apiImportHistory', '日付,相手,記録,チーム\n2026/12/24,TRM,ゴール,イエロー\n2026/12/24,別の試合,,');
+  const old = g.call('apiLoad').focus.matches.find(m => m.title === 'TRM');
+  assert.throws(() => g.call('apiCreate', EXAMPLE, '2026-12-25', { old: { ...old, title: 'x' } }), /記録が変わっています/);
+  const v = g.call('apiCreate', EXAMPLE, '2026-12-25', { old });
+  assert.equal(v.match.date, '2026-12-24');
+  const ms = g.call('apiLoad').focus.matches;
+  assert.equal(ms.length, 2);
+  const m = ms.find(x => x.id === v.match.id);
+  assert.deepEqual([m.team, m.goals, m.played, !!m.old], ['イエロー', 1, true, false]);
+});

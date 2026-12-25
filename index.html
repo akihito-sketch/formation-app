@@ -63,7 +63,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .p.guess span { outline:1.5px dashed #ffc46b; outline-offset:1px; }
 .p.empty .kit { fill:#ffffff14; stroke:#fff; stroke-width:1.5; stroke-dasharray:4 3; } .p.empty .trim { display:none; } .p.empty b { font-size:11px; color:#fff; } .p.empty span { background:#2b1a22c0; color:#fff; }
 .p.sel .kit { stroke:#ff4d94; stroke-width:4; } .p.sel span { box-shadow:0 0 0 3px #ff4d94; }
-.p em { position:absolute; top:-4px; left:calc(50% + 11px); min-width:20px; height:20px; padding:0 5px; border-radius:99px; font:800 11px/20px system-ui,sans-serif; background:#fff; color:#2b1a22; box-shadow:0 1px 3px #0008; } .p em.in { left:auto; right:calc(50% + 11px); background:#3ddc84; }
+.p em { white-space:nowrap; position:absolute; top:-4px; left:calc(50% + 11px); min-width:20px; height:20px; padding:0 5px; border-radius:99px; font:800 11px/20px system-ui,sans-serif; background:#fff; color:#2b1a22; box-shadow:0 1px 3px #0008; } .p em.in { left:auto; right:calc(50% + 11px); background:#3ddc84; }
 .sel { border-color:#1f5fe0; box-shadow:0 0 0 3px #1f5fe0; } .p.sel { box-shadow:none; }
 .p:focus-visible { outline-color:#fff; }
 .ev { list-style:none; margin:0; padding:0; } .ev li { background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin-bottom:6px; font-size:14px; }
@@ -100,7 +100,7 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #fSum dt { font-size:12px; color:#ffd9e7; } #fSum dd { margin:0; font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; } #fPos { font-size:13px; margin:8px 0 0; white-space:pre-line; color:#ffe9f1; } #fPos:empty { display:none; }
 .fm { position:relative; background:#fff; border:1px solid transparent; border-radius:14px; box-shadow:0 2px 10px #2b1a221c; padding:12px 12px 12px 78px; min-height:72px; margin-bottom:8px; } .fm p { margin:4px 0; font-size:14px; overflow-wrap:anywhere; white-space:pre-line; } .fm.off { background:#fefafc; } .day { position:absolute; left:12px; top:12px; width:54px; padding:6px 0; border-radius:10px; background:#c4256a; color:#fff; text-align:center; font-size:17px; line-height:1.15; font-weight:800; font-variant-numeric:tabular-nums; } .day small { display:block; font-size:11px; font-weight:500; color:#ffd9e7; } .fm b.vs { font-size:16px; }
 .fm .st { float:right; margin-left:8px; border-radius:99px; padding:1px 10px; font-size:13px; font-weight:700; background:#fbd9e6; } .fm.off .st { background:#efe6ea; font-weight:400; }
-.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #wordErr, #scanErr, #nameErr, #oldErr, #recErr { color:#7d1a10; margin:6px 0; }
+.fm .row { margin-top:8px; } .fm button { font-size:14px; padding-left:4px; padding-right:4px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #wordErr, #scanErr, #nameErr, #oldErr, #recErr { color:#7d1a10; margin:6px 0; }
 #yearBar { background:#fff3d6; border-radius:8px; padding:8px 12px; margin:8px 0; } #mine { background:#e8f0ff; border-radius:8px; padding:8px 12px; font-size:14px; margin:8px 0; }
 ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </style>
@@ -141,6 +141,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <h2 class="edit">試合を登録</h2>
     <div class="row edit"><button id="newText" aria-expanded="false">文章から取り込む</button><button id="oldAdd">手入力で登録</button></div>
     <div id="newBox" class="edit" hidden>
+      <p id="newFor"></p>
       <label for="date">試合日</label><input id="date" type="date">
       <label for="text">LINEの文面</label><textarea id="text" placeholder="ここに貼り付け"></textarea>
       <label class="check"><input id="official" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
@@ -268,6 +269,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   </form></dialog>
   <dialog id="old"><form method="dialog" id="oldForm">
     <h2 id="oldTitle"></h2>
+    <button type="button" id="oldText2">文章から取り込む(図を作る)</button>
     <label>日付<input name="日付" type="date" required></label>
     <label>相手(大会名なども。空欄でもよい)<input name="相手" maxlength="200"></label>
     <label>出場時間帯(例: フル出場、前半、3本目)<input name="出場時間帯" maxlength="200" list="times"></label><datalist id="times"><option>フル出場<option>後半途中交代<option>途中出場<option>前半<option>後半<option>1本目<option>2本目<option>3本目<option>4本目</datalist>
@@ -459,23 +461,34 @@ function list(id, items, none) {
 }
 
 // 試合の画面は、一覧か1試合の図のどちらかを出す
+let listAt = 0;
 function detail(on) {
+  const was = !$('view').hidden;
+  if (on && !was) listAt = scrollY;
   $('view').hidden = !on;
   $('focus').hidden = on;
+  if (on !== was) scrollTo(0, on ? 0 : listAt);   // 開いたら上から、戻ったら見ていた試合から
   if (!on && focusStale) work('読み込み中…', redraw);
 }
 $('back').onclick = () => { if (!busy) { say(''); detail(false); } };
-function newBox(on) {
+let newOld = null, dayWas = '';   // newOld は、図を付ける先の試合
+function newBox(on, old) {
+  if (newOld) $('date').value = dayWas;
+  newOld = on && old || null;
+  if (newOld) { dayWas = $('date').value; $('date').value = old.date; }
+  $('date').disabled = !!newOld;
+  $('newFor').hidden = !newOld;
+  $('newFor').textContent = newOld ? '「' + vsText(newOld) + '」の文面を貼ってください' : '';
   $('newBox').hidden = !on;
   $('newText').setAttribute('aria-expanded', on);
 }
-$('newText').onclick = () => { newBox($('newBox').hidden); if (!$('newBox').hidden) $('text').focus(); };
+$('newText').onclick = () => { newBox($('newBox').hidden || !!newOld); if (!$('newBox').hidden) $('text').focus(); };
 
 function show(d, keepStage) {
   data = d;
   picked = null;
   if (!keepStage || !d.stages[stage]) stage = 'first';
-  $('view').hidden = false;
+  detail(true);
   draw();
 }
 const KIT_COLOR = { 白: '#fff', 青: '#1f5fe0', ピンク: '#ff9ac4' };
@@ -615,7 +628,7 @@ $('reload').onclick = () => work('読み込み中…', async () => {
   return '最新の配置です';
 });
 const create = map => async () => {
-  const r = await call('apiCreate', $('text').value, $('date').value, { official: $('official').checked, map });
+  const r = await call('apiCreate', $('text').value, $('date').value, { official: $('official').checked, map, old: newOld && { id: newOld.id, date: newOld.date, title: newOld.title } });
   if (r.need) return askWho(r, map);
   $('who').close();
   history = [];
@@ -659,11 +672,15 @@ function askWho(r, map) {
   return '';
 }
 $('whoCancel').onclick = () => $('who').close();
-const openMatch = id => work('読み込み中…', async () => {
-  const r = await call('apiOpen', id);
-  history = [];
-  show(r);
-});
+const openMatch = id => {
+  const y = scrollY;   // 「読み込み中」で画面がずれる前の位置
+  return work('読み込み中…', async () => {
+    const r = await call('apiOpen', id);
+    history = [];
+    show(r);
+    listAt = y;
+  });
+};
 async function readCsv(id) {
   const f = $(id).files[0];
   if (!f) throw new Error('CSVファイルを選んでください');
@@ -884,7 +901,7 @@ function drawFocus() {
   $('fSum').replaceChildren(); $('fList').replaceChildren(); $('fPos').textContent = ''; $('fGrade').hidden = true;
   // 注目選手がいないとき(閲覧者も)は、図のある試合だけを並べる
   const plain = m => {
-    const c = el('div', '', 'fm'), row = el('div', '', 'row'), v = el('button', '図を見る');
+    const c = el('div', '', 'fm'), row = el('div', '', 'row'), v = el('button', '試合情報');
     v.onclick = () => openMatch(m.id);
     row.append(v); c.append(dayOf(m), el('b', nameText(m) || m.id, 'vs'), row);
     return c;
@@ -959,15 +976,15 @@ function drawFocus() {
     if (m.good) c.append(el('p', '良かった: ' + m.good));
     if (m.next) c.append(el('p', '課題: ' + m.next));
     if (m.old) {
-      const row = el('div', '', 'row'), b = el('button', '直す');
+      const row = el('div', '', 'row'), b = el('button', '追加記述');
       b.onclick = () => openOld(m);
-      row.append(b); c.append(row);
+      row.append(el('span'), b); c.append(row);
       return c;
     }
-    const row = el('div', '', 'row'), w = el('button', '記録する'), v = el('button', '図を見る');
+    const row = el('div', '', 'row'), v = el('button', '試合情報'), w = el('button', '追加記述と変更');
     w.onclick = () => openRec(m);
     v.onclick = () => openMatch(m.id);
-    row.append(w, v); c.append(row);
+    row.append(v, w); c.append(row);
     return c;
   }));
   if (FILTERS[chosenFilter][0] === 'すべての試合' && ['*', all.focus.grade].includes($('fGrade').value)) $('fList').append(...others.map(plain));
@@ -1012,13 +1029,18 @@ let oldFor = null;
 function openOld(m) {
   oldFor = m;
   const f = $('oldForm').elements;
-  $('oldTitle').textContent = m ? '記録を直す' : '試合を追加';
-  $('oldDelete').hidden = !m;
+  $('oldTitle').textContent = m ? '追加記述' : '試合を追加';
+  $('oldDelete').hidden = $('oldText2').hidden = !m;
   f['日付'].value = m ? m.date : $('date').value; f['相手'].value = m ? m.title : ''; f['出場時間帯'].value = m ? m.time : '';
   f['ポジション'].value = m ? m.slots.old || '' : ''; f['記録'].value = m ? m.note : ''; f['チーム'].value = m ? m.team : '';
   $('oldErr').textContent = '';
   $('old').showModal();
 }
+$('oldText2').onclick = () => {
+  if (busy) return;
+  $('old').close(); newBox(true, oldFor);
+  $('newBox').scrollIntoView({ block: 'center' }); $('text').focus({ preventScroll: true });
+};
 $('oldCancel').onclick = () => $('old').close();
 $('oldAdd').onclick = () => { if (!busy) openOld(null); };
 async function saveOld(done, fn, ...args) {

@@ -20,13 +20,13 @@ function historyCount_(note, pattern) {
   return pattern.test(t) && !/\?/.test(t) ? 1 : 0;
 }
 
-// matches は同じ選手のアプリの試合。出た試合が両方にあれば、詳しいアプリのほうだけを出す。
+// matches は同じ選手のアプリの試合。両方にあれば詳しいアプリのほうだけを出し、履歴にしかない内容はそちらへ写す。
 function readOld_(book, person, matches) {
   if (!person || !person.id || !book.getSheetByName(SHEETS_.old.name)) return [];
   return rows_(book, 'old').filter(function (r) { return r['選手ID'] === person.id; }).map(function (r) {
     var p = historyPlace_(r['出場時間帯']);
     return {
-      id: '履歴' + r._row, old: true, number: '', grade: String(gradeOf_(r['学年']) || ''), date: r['日付'], title: r['相手'], opponent: '',
+      id: '履歴' + r._row, old: true, link: r['試合ID'] || '', number: '', grade: String(gradeOf_(r['学年']) || ''), date: r['日付'], title: r['相手'], opponent: '',
       slots: r['ポジション'] ? { old: r['ポジション'] } : {}, status: p.status, played: p.played, started: p.started, full: p.full,
       time: r['出場時間帯'], note: r['記録'], events: [], minutes: null, estimated: false,
       goals: historyCount_(r['記録'], /ゴール|go+a?l/i), assists: String(historyCount_(r['記録'], /アシスト/) || ''),
@@ -34,13 +34,27 @@ function readOld_(book, person, matches) {
       half: '', fixedMinutes: '', rating: '', good: '', next: ''
     };
   }).filter(function (h) {
-    return !matches.some(function (m) {
+    var m = matches.filter(function (m) {
+      if (h.link) return m.id === h.link;
       if (m.date !== h.date || !m.played) return false;
       var a = nameKey_(m.opponent);
       var b = nameKey_(h.title);
       return a && b && (b.indexOf(a) >= 0 || a.indexOf(b) >= 0);
-    });
+    })[0];
+    if (!m) return true;
+    if (!m.played) ['played', 'started', 'full', 'status'].forEach(function (k) { m[k] = h[k]; });   // 履歴にあるのは出た試合
+    m.team = m.team || h.team;
+    m.goals = Math.max(m.goals, h.goals);
+    m.assists = m.assists || h.assists;
+    return false;
   });
+}
+
+// 履歴の試合に、文面から作った図を結びつける
+function linkOld_(book, ref, matchId) {
+  if (!ref) return;
+  ensureSheets_(book);
+  setCell_(sheet_(book, 'old'), findOld_(book, ref), '試合ID', matchId);
 }
 
 var OLD_FIELDS_ = ['日付', '相手', '出場時間帯', 'ポジション', '記録', 'チーム'];
