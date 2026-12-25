@@ -56,6 +56,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .shot { position:relative; display:grid; place-items:center; min-height:48px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; } .shot input { position:absolute; inset:0; opacity:0; cursor:pointer; } .shot:focus-within { outline:3px solid #2b7de9; }
 #scanNote { font-size:14px; white-space:pre-line; } #scanList section { margin-top:14px; } #scanList h3 { margin:0 0 6px; font-size:14px; } .ask { margin:8px 0; padding:8px; border-radius:10px; background:#fff3df; } .ask canvas { display:block; max-width:100%; height:38px; object-fit:contain; background:#fff; border-radius:6px; } #scanFoot { position:sticky; bottom:-16px; margin:12px -16px -16px; padding:12px 16px; background:#fff; border-top:1px solid var(--line); }
 #oldBox { margin-top:8px; }
+#qrGo { display:block; margin-top:28px; font-size:13px; } #logout { margin-top:8px !important; } #qrBox svg { display:block; width:min(100%,300px); height:auto; margin:8px auto; } .qrWarn { font-size:13px; } #login details p { margin:8px 0 0; }
 #yearMe { display:flex; align-items:center; gap:12px; width:100%; margin-top:8px; padding:10px 14px; border:0; border-radius:14px; background:linear-gradient(160deg,#dc3f80,#a81a56 70%); color:#fff; text-align:left; font-weight:800; } #yearMe > span:nth-child(2) { flex:1; min-width:0; } #yearMe small { display:block; font-size:12px; font-weight:500; color:#ffd9e7; } #yearMe > b { font-size:24px; } .pl.mine { border:2px solid #c4256a; }
 #kits { display:flex; gap:8px; align-items:center; padding:12px 16px 14px; font-size:13px; color:#ffd9e7; } #kits button { display:flex; align-items:center; gap:7px; padding:6px 13px; border:2px solid #ffffff26; border-radius:99px; background:transparent; color:#fff; font-size:14px; } #kits [aria-pressed=true] { border-color:#fff; } #kits i { width:16px; height:16px; border-radius:50%; border:1px solid #fff9; }
 .p.me { z-index:2; } .p.me .kit { stroke:#ffd83d; stroke-width:3; } .p.me span { background:#ffe45c; } .p.me svg { filter:drop-shadow(0 0 9px #ffd83d); }
@@ -118,6 +119,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <b>Googleでログインしてください</b>
     <p>スプシを共有されたGoogleアカウントの人だけが見られます。</p>
     <a class="go" id="loginGo">Googleでログイン</a>
+    <details><summary>「ファイルを開くことができません」と出るとき</summary><p>パソコンなど、もう開けている自分の端末でこのアプリを開き、一番下の「自分の別の端末で開く」を押してください。出てきたQRコードをこの端末のカメラで読むと入れます。</p></details>
     <details id="codeBox"><summary>ログインコードを貼る</summary>
       <label>ログインコード<input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
       <button id="codeGo">このコードで入る</button>
@@ -207,6 +209,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     </details>
   </div>
 
+  <button id="qrGo">自分の別の端末で開く(QRコード)</button>
   <button id="logout">この端末からログアウト</button>
   </div>
 
@@ -238,6 +241,12 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <p id="scanErr" role="alert"></p>
     <div class="row" id="scanFoot"><button type="button" id="scanCancel">やめる</button><button class="go" id="scanSave" type="submit">反映する</button></div>
   </form></dialog>
+  <dialog id="qr"><h2>自分の別の端末で開く</h2>
+    <p>スマホのカメラで読むと、Googleのログインなしで開けます。</p>
+    <div id="qrBox"></div>
+    <p class="qrWarn"><b>鍵と同じものです。</b>自分の端末だけで読み、写真に撮ったり人に送ったりしないでください。2分で消えます。</p>
+    <button class="go" id="qrClose">閉じる</button>
+  </dialog>
   <dialog id="name"><form method="dialog" id="nameForm">
     <h2>試合名を直す</h2>
     <label>試合名・大会名<input name="title" maxlength="100"></label>
@@ -352,6 +361,25 @@ $('codeGo').onclick = () => {
   screen();
   work('確認中…', loadList);
 };
+// 通行証をQRコードで自分の別の端末へ渡す。スマホでGoogleのログインが止まるときのため
+let qrTimer = 0;
+const loadJs = (src, error) => new Promise((ok, ng) => {
+  const s = el('script'); s.src = src; s.onload = ok;
+  s.onerror = () => { s.remove(); ng(new Error(error)); };
+  document.head.append(s);
+});
+$('qrGo').onclick = () => work('QRコードを作成中…', async () => {
+  await post({ fn: 'load' });   // 期限切れや共有を外されたあとの通行証は出さない
+  if (!window.qrcode) await loadJs('scan/qrcode.js', 'QRコードの部品を読み込めません。電波を確認してください');
+  const q = qrcode(0, 'M');
+  q.addData(location.origin + location.pathname + '#t=' + localStorage.getItem(LS.pass)); q.make();
+  $('qrBox').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  $('qr').showModal();
+  clearTimeout(qrTimer); qrTimer = setTimeout(() => $('qr').close(), 120000);
+});
+$('qrClose').onclick = () => $('qr').close();
+$('qr').onclose = () => { clearTimeout(qrTimer); $('qrBox').replaceChildren(); };
+window.addEventListener('hashchange', () => { if (/^#t=/.test(location.hash)) location.reload(); });
 $('logout').onclick = () => { if (confirm('この端末からログアウトし、保存してある名簿も消しますか？')) { forget(); say(''); } };
 
 function say(text, err) {
@@ -1040,11 +1068,7 @@ function drawGroups() {
 let reader = null;   // 文字を読む部品。使うときだけ読み込む
 async function getReader() {
   if (reader) return reader;
-  if (!window.Tesseract) await new Promise((ok, ng) => {
-    const s = el('script'); s.src = 'scan/tesseract.min.js'; s.onload = ok;
-    s.onerror = () => { s.remove(); ng(new Error('文字を読む部品を読み込めません。電波を確認してください')); };
-    document.head.append(s);
-  });
+  if (!window.Tesseract) await loadJs('scan/tesseract.min.js', '文字を読む部品を読み込めません。電波を確認してください');
   const at = f => new URL('scan/' + f, location.href).href;
   const w = await Tesseract.createWorker('jpn', 1, { workerPath: at('worker.min.js'), corePath: at('tesseract-core-simd-lstm.wasm.js'), langPath: at('').replace(/\/$/, ''), workerBlobURL: false });
   await w.setParameters({ tessedit_pageseg_mode: '7' });
