@@ -9,12 +9,13 @@ var SHEETS_ = {
   old: { name: '出場履歴', head: ['選手ID', '名前', '学年', '日付', '相手', '出場時間帯', 'ポジション', '記録'], extra: ['チーム'] },
   settings: { name: '設定', head: ['項目', '値'] },
   slots: { name: '配置枠', head: ['枠ID', '表示名', '横位置', '縦位置'] },
-  matches: { name: '試合', head: ['試合ID', '日付', '大会/TRM', '相手', '前半スコア', '元の文面'], extra: ['読み替えた文面'] },
+  matches: { name: '試合', head: ['試合ID', '日付', '大会/TRM', '相手', '前半スコア', '元の文面'], extra: ['読み替えた文面', 'ユニフォーム'] },
   readings: { name: '読み替え', head: ['試合ID', '元の表記', '背番号'] },
   lineups: { name: '配置', head: ['試合ID', '区分', '枠ID', '背番号', '推測'] },
   goals: { name: '得点', head: ['試合ID', '時刻', '背番号'] }
 };
 // extra は、なくてもよい列にしている。
+var KITS_ = ['白', '青', 'ピンク'];   // ユニフォームの色。最初が標準
 var STAGE_NAMES_ = { first: '前半', second: '後半', after: '交代後' };
 
 // 4-3-3の枠。シートを作るときだけ使い、以後は「配置枠」シートが正になる。
@@ -126,9 +127,10 @@ function readSlots_(book) {
 function readMatches_(book) {
   return rows_(book, 'matches').map(function (r) {
     return {
-      id: r['試合ID'], date: r['日付'], title: r['大会/TRM'], opponent: r['相手'],
+      id: r['試合ID'], date: r['日付'], title: cleanTitle_(r['大会/TRM'], r['元の文面']), opponent: r['相手'],
       halfScore: r['前半スコア'], text: r['元の文面'],
-      readable: r['読み替えた文面'] || r['元の文面']
+      readable: r['読み替えた文面'] || r['元の文面'],
+      kit: KITS_.indexOf(r['ユニフォーム']) < 0 ? KITS_[0] : r['ユニフォーム']
     };
   });
 }

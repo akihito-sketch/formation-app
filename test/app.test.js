@@ -498,3 +498,29 @@ test('その試合のときのチームを残せる。列がない古いシー�
   g.call('apiSaveOld', m, { 日付: m.date, 相手: m.title, チーム: 'ホワイト' });
   assert.equal(teams()[0], 'ホワイト');
 });
+
+test('送り主の名前に空白があっても、試合名に混ざらない', () => {
+  const two = EXAMPLE.replace(/連絡者/g, '山田 花');
+  assert.deepEqual([parse(two).title, parse(two).opponent], ['3位決定戦', '〇〇高校']);
+  assert.deepEqual(parse(two).goals, parse(EXAMPLE).goals);
+  assert.equal(parse(EXAMPLE.replace(/連絡者/g, '山田　花').replace('3位決定戦', '御前カップ 準決勝')).title, '御前カップ 準決勝');
+  assert.equal(parse('10:00 連絡者 ○○カップ vsA高校\n1.2\n10:30 連絡者 前半終了').title, '○○カップ');
+  assert.equal(parse('10:00 連絡者 ○○カップ vsA高校\n1.2').title, '○○カップ');
+  // 前の版で保存した試合も、開けば直って見える
+  const g = app(), id = g.call('apiCreate', two, '2026-12-25').match.id;
+  g.sheets['試合'].v[1][2] = '花 3位決定戦';
+  assert.equal(g.call('apiOpen', id).match.title, '3位決定戦');
+  assert.equal(g.call('apiLoad').matches[0].title, '3位決定戦');
+  const m = g.call('apiRename', id, '冬の大会 3位決定戦', 'B高校').match;
+  assert.deepEqual([m.title, m.opponent], ['冬の大会 3位決定戦', 'B高校']);
+  assert.throws(() => g.call('apiRename', id, ' ', ''), /入れてください/);
+});
+
+test('ユニフォームの色を試合ごとに残せる', () => {
+  const g = app(), id = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
+  assert.equal(g.call('apiOpen', id).match.kit, '白');
+  g.sheets['試合'].v = g.sheets['試合'].v.map(r => r.slice(0, 6));   // 列がない前の版のシート
+  assert.equal(g.call('apiKit', id, 'ピンク').match.kit, 'ピンク');
+  assert.equal(g.as('viewer@example.com', 'apiOpen', id).match.kit, 'ピンク');
+  assert.throws(() => g.call('apiKit', id, '黒'), /ありません/);
+});

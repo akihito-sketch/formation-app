@@ -8,7 +8,41 @@ function numbersIn_(s) {
   return (s.match(/\d{1,3}/g) || []).map(function (n) { return String(Number(n)); });
 }
 
+// 送り主の名前には空白が入ることがある。同じ人の行の先頭で共通する語を名前とみなす。
+// 返り値は、最初の語 → 名前全体の語の並び
+function senders_(text) {
+  var found = {};
+  normalizeText_(text).split('\n').forEach(function (raw) {
+    var t = raw.trim().match(/^\d{1,2}:\d{2}\s+(.*)$/);
+    if (!t || /送信を取り消しました/.test(t[1])) return;
+    var words = t[1].split(/\s+/);
+    var end = words.findIndex(function (w, i) { return i > 0 && (i > 2 || /\d|前半|後半|試合|得点|ゴール|交代|開始|終了|スタメン|メンバー|^(in|out|vs|対|TRM)/i.test(w)); });
+    if (end > 0) words = words.slice(0, end);
+    var had = Object.prototype.hasOwnProperty.call(found, words[0]) ? found[words[0]] : null;
+    if (!had) { found[words[0]] = { words: words, lines: 1 }; return; }
+    had.lines++;
+    var n = 0;
+    while (n < had.words.length && had.words[n] === words[n]) n++;
+    had.words = had.words.slice(0, n);
+  });
+  var out = {};
+  // 1行しかなければ、名前の続きか試合名かは分からないので、最初の語だけにする
+  Object.keys(found).forEach(function (k) { out[k] = found[k].lines > 1 ? found[k].words : [k]; });
+  return out;
+}
+
+// 前の版で保存した試合名に残っている、送り主の下の名前を外す
+function cleanTitle_(title, text) {
+  var all = senders_(text);
+  Object.keys(all).forEach(function (k) {
+    var rest = all[k].slice(1).join(' ');
+    if (rest && (title + ' ').indexOf(rest + ' ') === 0) title = title.slice(rest.length).trim();
+  });
+  return title;
+}
+
 function parseMessage_(text) {
+  var senders = senders_(text);
   var r = {
     date: '', title: '', opponent: '', halfScore: '',
     first: [], second: [], hasSecond: false, secondAt: '', subs: [], goals: [], warnings: []
@@ -93,7 +127,10 @@ function parseMessage_(text) {
 
     if (state === 'start') {
       var head = tail ? body.slice(0, tail.index).trim() : body;
-      if (t) head = head.replace(/^\S+\s*/, '');   // 連絡者の名前を外す
+      if (t) {   // 連絡者の名前を外す
+        var words = head.split(/\s+/);
+        head = words.slice((senders[words[0]] || [0]).length).join(' ');
+      }
       head = head.replace(/前半(開始|スタメン|メンバー)?/, '').trim();
       var vs = head.match(/^(.*?)\s*(?:vs\.?|対)\s*(.+)$/i);
       if (vs) { r.title = vs[1].trim(); r.opponent = vs[2].trim(); }

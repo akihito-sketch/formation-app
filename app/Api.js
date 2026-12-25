@@ -4,7 +4,7 @@
 var API_ = {
   apiLoad: false, apiOpen: false,
   apiInit: true, apiCreate: true, apiSwap: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
-  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true
+  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true, apiRename: true, apiKit: true
 };
 
 function apiTable_() {
@@ -12,7 +12,7 @@ function apiTable_() {
     apiLoad: apiLoad_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
     apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_,
-    apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_
+    apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_, apiRename: apiRename_, apiKit: apiKit_
   };
 }
 
@@ -83,11 +83,37 @@ function view_(book, matchId) {
     });
   });
   return {
-    match: { id: match.id, date: match.date, title: match.title, opponent: match.opponent, halfScore: match.halfScore },
+    match: { id: match.id, date: match.date, title: match.title, opponent: match.opponent, halfScore: match.halfScore, kit: match.kit },
     players: publicPlayers_(players), slots: slots, stages: stages, subs: parsed.subs, warnings: parsed.warnings,
     goals: rows_(book, 'goals').filter(function (r) { return r['試合ID'] === matchId; })
       .map(function (r) { return { time: r['時刻'], number: num_(r['背番号']) }; })
   };
+}
+
+// 試合名と相手を直す
+function apiRename_(id, title, opponent) {
+  return withBook_(function (book) {
+    var row = rows_(book, 'matches').filter(function (r) { return r['試合ID'] === id; })[0];
+    if (!row) throw new Error('試合が見つかりません');
+    title = String(title || '').trim().slice(0, 100);
+    opponent = String(opponent || '').trim().slice(0, 100);
+    if (!title && !opponent) throw new Error('試合名か相手を入れてください');
+    setCell_(sheet_(book, 'matches'), row, '大会/TRM', title);
+    setCell_(sheet_(book, 'matches'), row, '相手', opponent);
+    return view_(book, id);
+  });
+}
+
+// その試合で着ているユニフォームの色
+function apiKit_(id, kit) {
+  return withBook_(function (book) {
+    if (KITS_.indexOf(kit) < 0) throw new Error('その色はありません');
+    ensureSheets_(book);
+    var row = rows_(book, 'matches').filter(function (r) { return r['試合ID'] === id; })[0];
+    if (!row) throw new Error('試合が見つかりません');
+    setCell_(sheet_(book, 'matches'), row, 'ユニフォーム', kit);
+    return view_(book, id);
+  });
 }
 
 // 前の試合で人が選んだ読み替え。同じ年度の分だけを、新しい試合を優先して使う。

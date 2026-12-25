@@ -29,15 +29,35 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #warn { background:#fff3df; color:var(--warn); border-radius:8px; padding:8px 12px 8px 30px; margin:8px 0; font-size:14px; }
 .tabs { display:flex; gap:6px; margin:10px 0; } .tabs button { flex:1; padding:8px 4px; }
 .tabs [aria-pressed=true] { background:var(--ink); color:#fff; border-color:var(--ink); }
-#pitch { position:relative; width:100%; aspect-ratio:3/4; border-radius:10px; overflow:hidden; background:#2f8052; }
-#pitch svg { position:absolute; inset:0; width:100%; height:100%; }
-.p { position:absolute; transform:translate(-50%,-50%); width:23%; min-height:46px; padding:3px 2px; text-align:center; line-height:1.2; border:2px solid #fff; background:#fff; border-radius:9px; }
-.p b { display:block; font-size:17px; } .p span { display:block; font-size:12px; overflow-wrap:anywhere; }
-.guess { background:#ffe08a; border-color:#ffe08a; }
-.empty { background:transparent; color:#fff; border-style:dashed; }
-.sel { border-color:#d4006a !important; box-shadow:0 0 0 3px #d4006a; }
+#boardBox { background:#0c1f18; color:#fff; border-radius:16px; overflow:hidden; margin:12px 0; box-shadow:0 10px 28px #0c1f1840; }
+#title { margin:0; padding:14px 16px 0; font-size:20px; line-height:1.3; font-weight:800; }
+#title small { display:block; font-size:13px; font-weight:500; color:#a9c4b6; } #title i { font-style:normal; font-size:13px; font-weight:700; margin-left:8px; padding:2px 10px; border-radius:99px; background:#ffffff1f; white-space:nowrap; vertical-align:2px; }
+#boardBox .tabs { margin:12px 16px; padding:3px; gap:3px; border-radius:10px; background:#ffffff14; }
+#boardBox .tabs button { background:transparent; border:0; border-radius:8px; color:#cfe0d7; font-weight:700; } #boardBox .tabs [aria-pressed=true] { background:#fff; color:#0c1f18; }
+#back { border:0; background:none; padding:8px 0; color:var(--go); font-weight:700; }
+#pitch { position:relative; width:100%; aspect-ratio:3/4.2; overflow:hidden; background:#0c1f18; }
+#pitch .grass { position:absolute; inset:0; width:100%; height:100%; }
+.p { position:absolute; transform:translate(-50%,-50%); width:21.5%; min-height:60px; padding:0; border:0; background:none; color:#fff; text-align:center; line-height:1.2; }
+.p svg { display:block; width:46px; height:42px; margin:0 auto -3px; overflow:visible; filter:drop-shadow(0 4px 3px #0007); }
+.p .kit { fill:#fff; } .p .trim { fill:none; stroke:#0c1f18; stroke-opacity:.28; stroke-width:1.6; }
+.p b { position:absolute; left:0; right:0; top:11px; font-size:18px; line-height:22px; font-weight:800; color:#0c1f18; font-variant-numeric:tabular-nums; }
+.p span { position:relative; display:inline-block; max-width:100%; padding:2px 7px; border-radius:5px; background:#fff; color:var(--ink); font-size:12px; font-weight:700; overflow-wrap:anywhere; }
+.kit青 .p:not(.empty) .kit { fill:#1f5fe0; } .kit青 .p:not(.empty):not(.keeper) b { color:#fff; } .kitピンク .p:not(.empty) .kit { fill:#ff9ac4; }
+#pitch .p.keeper:not(.empty) .kit { fill:#b8ee2f; }
+.p span.g3,.ink .g3,#bench .g3,.g3 .nm { color:#1746c7 !important; } .p span.g2,.ink .g2,#bench .g2,.g2 .nm { color:#bd1515 !important; } .p span.g1,.ink .g1,#bench .g1,.g1 .nm { color:#08702f !important; }
+.key.lim { border:1px solid #b99ab9; } .ink { display:flex; gap:12px; font-size:13px; font-weight:700; } #boardBox .ink { padding:10px 16px 0; } #boardBox .ink span { background:#fff; border-radius:5px; padding:0 8px; }
+#kits { display:flex; gap:8px; align-items:center; padding:12px 16px 14px; font-size:13px; color:#a9c4b6; } #kits button { display:flex; align-items:center; gap:7px; padding:6px 13px; border:2px solid #ffffff26; border-radius:99px; background:transparent; color:#fff; font-size:14px; } #kits [aria-pressed=true] { border-color:#fff; } #kits i { width:16px; height:16px; border-radius:50%; border:1px solid #fff9; }
+.p.me { z-index:2; } .p.me .kit { stroke:#ffd83d; stroke-width:3; } .p.me span { background:#ffe45c; } .p.me svg { filter:drop-shadow(0 0 9px #ffd83d); }
+.p.guess span { outline:1.5px dashed #ffc46b; outline-offset:1px; }
+.p.empty .kit { fill:#ffffff14; stroke:#fff; stroke-width:1.5; stroke-dasharray:4 3; } .p.empty .trim { display:none; } .p.empty b { font-size:11px; color:#fff; } .p.empty span { background:#0c1f18c0; color:#fff; }
+.p.sel .kit { stroke:#ff4d94; stroke-width:4; } .p.sel span { box-shadow:0 0 0 3px #ff4d94; }
+.p em { position:absolute; top:-4px; left:calc(50% + 11px); min-width:20px; height:20px; padding:0 5px; border-radius:99px; font:800 11px/20px system-ui,sans-serif; background:#fff; color:#0c1f18; box-shadow:0 1px 3px #0008; } .p em.in { left:auto; right:calc(50% + 11px); background:#3ddc84; }
+.sel { border-color:#d4006a; box-shadow:0 0 0 3px #d4006a; } .p.sel { box-shadow:none; }
+.p:focus-visible { outline-color:#fff; }
+.ev { list-style:none; margin:0; padding:0; } .ev li { background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin-bottom:6px; font-size:14px; }
+.ev time { font-weight:700; margin-right:8px; font-variant-numeric:tabular-nums; } .ev div { margin-top:4px; } .ev i { display:inline-block; width:40px; margin-right:8px; border-radius:4px; font:700 11px/18px system-ui,sans-serif; text-align:center; background:#3ddc84; color:#0c1f18; } .ev i.out { background:#e4e8e5; }
 .bar { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:8px 0; font-size:13px; color:var(--sub); }
-.key { display:inline-block; width:14px; height:14px; border-radius:4px; background:#ffe08a; border:1px solid #b99a3c; vertical-align:-2px; }
+.key { display:inline-block; width:14px; height:14px; border-radius:4px; border:2px dashed #c47a00; vertical-align:-2px; }
 #bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
 .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
 main.wide { max-width:1100px; }
@@ -61,15 +81,15 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
 #login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
-#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } .fm.teamed { border-left-width:8px; } .team { display:block; width:fit-content; margin-top:6px; padding:1px 10px; border:1px solid #999; border-radius:99px; color:#111; font-size:13px; font-weight:700; } #oldDelete { margin:12px 0 0; } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
+#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } .fm.teamed { border-left-width:8px; } .team { display:block; width:fit-content; margin-top:6px; padding:1px 10px; border:1px solid #999; border-radius:99px; color:#111; font-size:13px; font-weight:700; } #oldDelete { margin:12px 0 0; } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; } [hidden] { display:none !important; }
 #nav button { padding:8px 2px; font-size:14px; white-space:nowrap; }
 #fHead { font-size:20px; font-weight:700; } #fHead small { font-size:14px; font-weight:400; color:var(--sub); }
 #fSum { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; } #fSum div { display:flex; flex-direction:column-reverse; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 4px; text-align:center; }
 #fSum dt { font-size:12px; color:var(--sub); } #fSum dd { margin:0; font-size:20px; font-weight:700; } #fPos { font-size:14px; margin:8px 0; }
 .fm { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; } .fm p { margin:4px 0; font-size:14px; overflow-wrap:anywhere; white-space:pre-line; } .fm.off { background:transparent; }
 .fm .st { float:right; border-radius:99px; padding:1px 10px; font-size:13px; font-weight:700; background:#dcebe1; } .fm.off .st { background:#e4e8e5; font-weight:400; }
-.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #oldErr, #recErr { color:#7d1a10; margin:6px 0; }
-#yearBar { background:#fff3d6; border-radius:8px; padding:8px 12px; margin:8px 0; } #mine { background:#e8f0ff; border-radius:8px; padding:8px 12px; font-size:14px; margin:8px 0; } .me { border-color:#1c5fd4; box-shadow:0 0 0 2px #1c5fd4; }
+.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #nameErr, #oldErr, #recErr { color:#7d1a10; margin:6px 0; }
+#yearBar { background:#fff3d6; border-radius:8px; padding:8px 12px; margin:8px 0; } #mine { background:#e8f0ff; border-radius:8px; padding:8px 12px; font-size:14px; margin:8px 0; }
 ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </style>
 </head>
@@ -91,50 +111,49 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   <div id="app" hidden>
   <div id="yearBar" class="edit" hidden><b>4月になりました。</b>名簿を新学年に切り替えてください <button id="yearGo">切り替えへ</button></div>
   <nav class="tabs" id="nav" aria-label="画面">
-    <button data-page="focus" class="edit">活躍</button><button data-page="match">試合</button><button data-page="players">選手名簿</button><button data-page="groups">グループ分け</button>
+    <button data-page="match">試合</button><button data-page="players">選手名簿</button><button data-page="groups">グループ分け</button>
   </nav>
 
-  <div id="focus" class="edit" hidden>
-    <div id="fHead"></div>
+  <div id="match">
+  <div id="focus">
+    <div class="edit"><div id="fHead"></div></div>
     <select id="fGrade" aria-label="学年" hidden></select>
-    <dl id="fSum"></dl>
-    <p id="fPos"></p>
-    <div class="bar"><h2>試合ごとの記録</h2><button id="oldAdd">試合を手入力で追加</button></div>
-    <select id="fFilter" aria-label="試合を絞り込む"></select>
+    <dl id="fSum" class="edit"></dl>
+    <p id="fPos" class="edit"></p>
+    <h2 class="edit">試合を登録</h2>
+    <div class="row edit"><button id="newText" aria-expanded="false">文章から取り込む</button><button id="oldAdd">手入力で登録</button></div>
+    <div id="newBox" class="edit" hidden>
+      <label for="date">試合日</label><input id="date" type="date">
+      <label for="text">LINEの文面</label><textarea id="text" placeholder="ここに貼り付け"></textarea>
+      <label class="check"><input id="official" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
+      <button class="go" id="create">登録して図を作る</button>
+    </div>
+    <h2>試合一覧</h2>
+    <select id="fFilter" class="edit" aria-label="試合を絞り込む"></select>
     <div id="fList"></div>
-    <details><summary>注目する選手を変える</summary><label>選手<select id="fPick"></select></label></details>
-    <details id="oldBox"><summary>スプシの出場記録を貼って取り込む</summary>
+    <details class="edit"><summary>注目する選手を変える</summary><label>選手<select id="fPick"></select></label></details>
+    <details id="oldBox" class="edit"><summary>スプシの出場記録をまとめて取り込む</summary>
       <label for="oldText">スプシで「年・月・日・相手・出場時間帯…」の行を選んでコピーし、ここに貼る。同じ試合は新しい内容に直ります</label>
       <textarea id="oldText" placeholder="ここに貼り付け"></textarea>
       <button class="go" id="oldImport">取り込む</button>
     </details>
   </div>
 
-  <div id="match">
-
-  <details id="newBox" class="edit" open>
-    <summary>文面から作る</summary>
-    <label for="date">試合日</label><input id="date" type="date">
-    <label for="text">LINEの文面</label><textarea id="text" placeholder="ここに貼り付け"></textarea>
-    <label class="check"><input id="official" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
-    <button class="go" id="create">作成</button>
-  </details>
-
-  <details id="pastBox">
-    <summary>過去の試合を開く</summary>
-    <label for="past">試合</label><select id="past"></select>
-  </details>
-
   <section id="view" hidden>
-    <h2 id="title"></h2>
-    <p id="mine" class="edit" hidden></p>
+    <button id="back">‹ 試合一覧に戻る</button>
+    <div id="boardBox">
+      <h2 id="title"></h2>
+      <div class="tabs" id="tabs"></div>
+      <div id="pitch"></div>
+      <div class="ink" aria-label="名前の色"><span class="g3">3年</span><span class="g2">2年</span><span class="g1">1年</span></div>
+      <div id="kits" class="edit" role="group" aria-label="ユニフォームの色"></div>
+    </div>
     <ul id="warn"></ul>
-    <div class="tabs" id="tabs"></div>
-    <div id="pitch"></div>
+    <p id="mine" class="edit" hidden></p>
     <div class="bar"><span><i class="key"></i> 推測で置いた選手</span><span><button id="reload">最新にする</button> <button id="undo" class="edit">元に戻す</button></span></div>
-    <div class="bar edit">2人を順にタップすると入れ替わり、全員に共有されます</div>
-    <h2>交代</h2><ul id="subs"></ul>
-    <h2>得点</h2><ul id="goals"></ul>
+    <div class="bar edit"><span>2人を順にタップすると入れ替わり、全員に共有されます</span><button id="rename">試合名を直す</button></div>
+    <h2>交代</h2><ul id="subs" class="ev"></ul>
+    <h2>得点</h2><ul id="goals" class="ev"></ul>
     <h2>控え</h2><div id="bench"></div>
   </section>
   </div>
@@ -143,6 +162,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="グループで絞る"></select></div>
     <h2 id="yearNow"></h2>
     <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add" class="edit">選手を追加</button></span></div>
+    <div class="ink" aria-label="名前の色"><span class="g3">3年</span><span class="g2">2年</span><span class="g1">1年</span></div>
     <div id="plist"></div>
   <details id="csvBox" class="edit">
     <summary>名簿をCSVで取り込む</summary>
@@ -160,7 +180,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   <div id="groups" hidden>
     <div class="bar"><span><span class="edit">選手をタップして選び、下のグループを押すと移ります(複数可)</span></span><button class="fresh">最新にする</button></div>
     <div id="board"></div>
-    <div class="bar"><span><i class="key lim"></i> 限定参加</span></div>
+    <div class="bar"><span class="ink"><span class="g3">3年</span><span class="g2">2年</span><span class="g1">1年</span><span><i class="key lim"></i> 限定参加</span></span></div>
     <div id="move" hidden><div id="moveText"></div><div id="moveTo"></div></div>
     <details id="histBox">
       <summary>グループ変更の履歴</summary>
@@ -192,6 +212,13 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div id="whoList"></div>
     <p id="whoErr" role="alert"></p>
     <div class="row"><button type="button" id="whoCancel">やめる</button><button class="go" id="whoSave" type="submit">この選手で作成</button></div>
+  </form></dialog>
+  <dialog id="name"><form method="dialog" id="nameForm">
+    <h2>試合名を直す</h2>
+    <label>試合名・大会名<input name="title" maxlength="100"></label>
+    <label>相手<input name="opponent" maxlength="100"></label>
+    <p id="nameErr" role="alert"></p>
+    <div class="row"><button type="button" id="nameCancel">やめる</button><button class="go" id="nameSave" type="submit">保存</button></div>
   </form></dialog>
   <dialog id="old"><form method="dialog" id="oldForm">
     <h2 id="oldTitle"></h2>
@@ -231,7 +258,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 const $ = id => document.getElementById(id);
 const STAGES = { first: '前半', second: '後半', after: '交代後' };
 let data = null, stage = 'first', picked = null, history = [], busy = false;
-let all = { players: [], groups: [], slots: [], matches: [], history: [], focus: null }, focusStale = false, histMax = 50, chosen = new Set(), editing = null, stale = false;
+let all = { players: [], groups: [], slots: [], matches: [], history: [], focus: null }, focusStale = false, histMax = 50, chosen = new Set(), editing = null;
 
 // 窓口(GAS)のURL。共有されていない人が開いても、データは返らない。
 const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbxsA9fPMej373jaOFQ-rKiRWOiX4Z8t-dvDu2ZY0sY8P6VLHcFfBt-BWjWLE_6cwSa2Jw/exec';
@@ -319,10 +346,13 @@ function el(tag, text, cls) {
   if (cls) e.className = cls;
   return e;
 }
+// 名前の文字色で学年を表す(3年=青、2年=赤、1年=緑)
+const gradeOf = p => p ? (String(p.grade).normalize('NFKC').match(/[1-3]/) || [''])[0] : '';
+const inkOf = n => 'g' + gradeOf(data.players.find(p => p.number === n));
 function label(n) {
   const p = data.players.find(x => x.number === n);
   if (!p) return '名簿なし';
-  const g = (p.grade.normalize('NFKC').match(/[1-3]/) || [''])[0];
+  const g = gradeOf(p);
   return p.name.trim().split(/[\s　]+/)[0] + (g ? '①②③'[g - 1] : '');
 }
 const full = n => n + ' ' + label(n);
@@ -330,17 +360,74 @@ function list(id, items, none) {
   $(id).replaceChildren(...(items.length ? items : [none]).filter(Boolean).map(t => el('li', t)));
 }
 
+// 試合の画面は、一覧か1試合の図のどちらかを出す
+function detail(on) {
+  $('view').hidden = !on;
+  $('focus').hidden = on;
+  if (!on && focusStale) work('読み込み中…', redraw);
+}
+$('back').onclick = () => { if (!busy) { say(''); detail(false); } };
+function newBox(on) {
+  $('newBox').hidden = !on;
+  $('newText').setAttribute('aria-expanded', on);
+}
+$('newText').onclick = () => { newBox($('newBox').hidden); if (!$('newBox').hidden) $('text').focus(); };
+
 function show(d, keepStage) {
   data = d;
-  stale = false;
   picked = null;
   if (!keepStage || !d.stages[stage]) stage = 'first';
   $('view').hidden = false;
   draw();
 }
+const KIT_COLOR = { 白: '#fff', 青: '#1f5fe0', ピンク: '#ff9ac4' };
+function drawKits() {
+  $('pitch').className = 'kit' + data.match.kit;
+  $('kits').replaceChildren('ユニフォーム', ...Object.keys(KIT_COLOR).map(k => {
+    const b = el('button'), i = el('i');
+    i.style.background = KIT_COLOR[k];
+    b.append(i, k);
+    b.setAttribute('aria-pressed', k === data.match.kit);
+    b.onclick = () => {
+      if (busy || k === data.match.kit) return;
+      const old = data.match.kit, m = data.match;
+      m.kit = k; drawKits();   // 色はすぐ変え、保存は裏で待つ
+      work('', async () => {
+        try { await call('apiKit', m.id, k); }
+        catch (e) { m.kit = old; if (data.match === m) drawKits(); throw e; }
+      });
+    };
+    return b;
+  }));
+}
+// 奥(相手ゴール側)ほど狭くして、奥行きを付ける
+const onPitch = (x, y) => [50 + (x - 50) * (.8 + .002 * y), 4.5 + y * .92];
+const GRASS = (() => {
+  const at = (x, y) => { const [a, b] = onPitch(x, y); return (a * 3).toFixed(1) + ' ' + (b * 4.2).toFixed(1); };
+  const shape = (...p) => p.map((q, i) => (i ? 'L' : 'M') + at(...q)).join('');
+  const box = (l, t, r, b) => shape([l, t], [r, t], [r, b], [l, b]) + 'Z';
+  const arc = (cx, cy, rx, ry, from, to) => shape(...Array.from({ length: 33 }, (_, i) => { const t = (from + (to - from) * i / 32) * Math.PI / 180; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; }));
+  const stripes = Array.from({ length: 10 }, (_, i) => `<path d="${box(-40, i * 11 - 5, 140, i * 11 + 6.1)}" fill="${i % 2 ? '#1f7a4a' : '#1a6d41'}"/>`).join('');
+  const lines = box(2, 1, 98, 99) + shape([2, 50], [98, 50]) + arc(50, 50, 14, 9.5, 0, 360) +
+    box(24, 1, 76, 15) + box(37, 1, 63, 6) + arc(50, 11, 13, 8.5, 28, 152) + box(24, 85, 76, 99) + box(37, 94, 63, 99) + arc(50, 89, 13, 8.5, 208, 332);
+  return `<svg class="grass" viewBox="0 0 300 420" preserveAspectRatio="none" aria-hidden="true"><defs><radialGradient id="lit" cx=".5" cy=".42" r=".75"><stop offset=".35" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#04120c" stop-opacity=".5"/></radialGradient></defs>${stripes}<path d="${lines}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5"/><rect width="300" height="420" fill="url(#lit)"/></svg>`;
+})();
+const KIT = '<svg viewBox="0 0 46 42" aria-hidden="true"><path class="kit" d="M15 2 3 8 0 19l8 3 2-4v22q13 3 26 0V18l2 4 8-3-3-11L31 2q-8 6-16 0Z"/><path class="trim" d="M15 2q8 8 16 0M10 18V11M36 18V11"/></svg>';
+// 同じ選手は前の位置から動かし、新しく入った選手は浮かび上がらせる
+function glide(before) {
+  if (!Object.keys(before).length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const b of $('pitch').querySelectorAll('.p[data-no]')) {
+    const o = before[b.dataset.no], dx = o ? o[0] - b.offsetLeft : 0, dy = o ? o[1] - b.offsetTop : 0;
+    const base = 'translate(-50%,-50%)';
+    if (!o) b.animate([{ opacity: 0, transform: base + ' scale(.7)' }, { opacity: 1, transform: base }], { duration: 350, easing: 'ease-out' });
+    else if (dx || dy) b.animate([{ transform: `translate(${dx}px,${dy}px) ${base}` }, { transform: base }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+
 function draw() {
   const m = data.match;
-  $('title').textContent = [m.date, m.title, m.opponent && 'vs ' + m.opponent, m.halfScore && '前半 ' + m.halfScore].filter(Boolean).join('  ');
+  $('title').replaceChildren(el('small', [m.date, m.opponent && m.title].filter(Boolean).join('  ')), m.opponent ? 'vs ' + m.opponent : m.title || '試合');
+  if (m.halfScore) $('title').append(el('i', '前半 ' + m.halfScore));
   drawMine();
   $('warn').hidden = !data.warnings.length;
   list('warn', data.warnings);
@@ -354,26 +441,39 @@ function draw() {
 
   const cur = data.stages[stage] || [];
   const isPicked = (s, n) => picked && picked.slotId === s && picked.number === n;
-  $('pitch').innerHTML = '<svg viewBox="0 0 300 400" preserveAspectRatio="none" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2" aria-hidden="true"><path d="M8 8H292V392H8ZM8 200H292M75 8V62H225V8M75 392V338H225V392"/><circle cx="150" cy="200" r="38"/></svg>';
+  const before = {};
+  for (const b of $('pitch').querySelectorAll('.p[data-no]')) before[b.dataset.no] = [b.offsetLeft, b.offsetTop];
+  const subbed = new Set(stage === 'after' ? data.subs.flatMap(x => x.in) : []);
+  $('pitch').innerHTML = GRASS;
+  drawKits();
   data.slots.forEach(s => {
-    const a = cur.find(x => x.slotId === s.id) || { number: '' };
-    const b = el('button', '', 'p' + (a.number ? '' : ' empty') + (a.guessed ? ' guess' : '') + (a.number && a.number === focusNo() ? ' me' : '') + (isPicked(s.id, a.number) ? ' sel' : ''));
-    b.style.left = s.x + '%'; b.style.top = s.y + '%';
-    b.append(el('b', a.number || '空き'), el('span', a.number ? label(a.number) : s.name));
-    b.setAttribute('aria-label', s.name + ' ' + (a.number ? full(a.number) : '空き') + (a.guessed ? ' 推測' : ''));
-    b.onclick = () => tap({ slotId: s.id, number: a.number });
+    const a = cur.find(x => x.slotId === s.id) || { number: '' }, n = a.number;
+    const b = el('button', '', 'p' + (n ? '' : ' empty') + (s.id === 'GK' ? ' keeper' : '') + (a.guessed ? ' guess' : '') + (n && n === focusNo() ? ' me' : '') + (isPicked(s.id, n) ? ' sel' : ''));
+    const [x, y] = onPitch(s.x, s.y), goals = n ? data.goals.filter(g => g.number === n).length : 0;
+    b.style.left = x + '%'; b.style.top = y + '%';
+    b.innerHTML = KIT;
+    b.append(el('b', n || '空き'), el('span', n ? label(n) : s.name, n ? inkOf(n) : ''));
+    if (goals) b.append(el('em', goals + '点'));
+    if (n && subbed.has(n)) b.append(el('em', 'IN', 'in'));
+    b.setAttribute('aria-label', s.name + ' ' + (n ? full(n) + (inkOf(n)[1] ? ' ' + inkOf(n)[1] + '年' : '') : '空き') + (a.guessed ? ' 推測' : '') + (goals ? ' この試合で' + goals + '得点' : '') + (n && subbed.has(n) ? ' 途中から出場' : ''));
+    b.onclick = () => tap({ slotId: s.id, number: n });
+    if (n) b.dataset.no = n;
     $('pitch').append(b);
   });
+  glide(before);
 
   const on = new Set(cur.map(a => a.number));
   const known = data.players.map(p => p.number);
   $('bench').replaceChildren(...known.filter(n => !on.has(n)).sort((a, b) => a - b).map(n => {
-    const b = el('button', full(n), isPicked('', n) ? 'sel' : '');
+    const b = el('button', full(n), inkOf(n) + (isPicked('', n) ? ' sel' : ''));
     b.onclick = () => tap({ slotId: '', number: n });
     return b;
   }));
-  list('goals', data.goals.map(g => (g.time + ' ' + full(g.number)).trim()), 'なし');
-  list('subs', data.subs.map(s => s.time + '  IN ' + s.in.map(full).join('、') + ' / OUT ' + s.out.map(full).join('、')), 'なし');
+  const events = (id, rows) => $(id).replaceChildren(...(rows.length ? rows : [el('li', 'なし')]));
+  const line = (time, ...more) => { const li = el('li'); if (time) li.append(el('time', time)); li.append(...more); return li; };
+  const who = (tag, ns, cls) => { const d = el('div'); d.append(el('i', tag, cls), ns.map(full).join('、')); return d; };
+  events('goals', data.goals.map(g => line(g.time, full(g.number))));
+  events('subs', data.subs.map(x => line(x.time, who('IN', x.in), who('OUT', x.out, 'out'))));
   $('undo').disabled = !history.length;
 }
 
@@ -422,7 +522,8 @@ const create = map => async () => {
   $('who').close();
   history = [];
   show(r);
-  $('newBox').open = false;
+  newBox(false);
+  $('text').value = '';
   $('official').checked = false;
   await redraw();
   return r.notice || '作成しました';
@@ -460,12 +561,10 @@ function askWho(r, map) {
   return '';
 }
 $('whoCancel').onclick = () => $('who').close();
-$('past').onchange = () => $('past').value && openMatch($('past').value);
 const openMatch = id => work('読み込み中…', async () => {
   const r = await call('apiOpen', id);
   history = [];
   show(r);
-  $('newBox').open = $('pastBox').open = false;
 });
 async function readCsv(id) {
   const f = $(id).files[0];
@@ -483,7 +582,6 @@ $('oldImport').onclick = () => work('取り込み中…', async () => {
 });
 $('import').onclick = () => work('取り込み中…', async () => {
   const r = await call('apiImportCsv', await readCsv('csv'));
-  stale = true;
   await redraw();
   if (r.conflicts) throw new Error(`追加${r.added}人、更新${r.updated}人。背番号 ${r.conflicts.join('、')} は別の選手が使っているため取り込んでいません`);
   return `追加${r.added}人、更新${r.updated}人` + (r.skipped ? `、背番号がなく飛ばした行${r.skipped}件` : '');
@@ -502,7 +600,7 @@ async function refresh() {
     await post({ fn: 'load' });
     if (role === 'edit') await call('apiInit');   // 新しい版で増えた列を足す
     if (snap.rev === before) return;
-    if (busy || chosen.size || document.querySelector('dialog[open]')) { focusStale = stale = true; return; }
+    if (busy || chosen.size || document.querySelector('dialog[open]')) { focusStale = true; return; }
     await redraw();
     if (data && !$('view').hidden) show(await call('apiOpen', data.match.id), true);
   } catch (e) { if (!busy) say(e.message, true); }
@@ -511,22 +609,12 @@ async function refresh() {
 async function redraw() {
   const d = await call('apiLoad');
   setAll(d);
-  if (!opened) { opened = true; go(role === 'edit' ? 'focus' : 'match'); }
+  if (!opened) { opened = true; go('match'); }
 }
 function setAll(d) {
   all = d;
   $('appTitle').textContent = d.title;   // スプシの名前。共有した人にだけ出る
   chosen.clear();
-  const opts = d.matches.map(m => {
-    const o = el('option', [m.date, m.title, m.opponent && 'vs ' + m.opponent].filter(Boolean).join(' ') || m.id);
-    o.value = m.id;
-    return o;
-  });
-  const first = el('option', opts.length ? '選んでください' : 'まだありません');
-  first.value = '';
-  const open = $('past').value;
-  $('past').replaceChildren(first, ...opts);
-  $('past').value = open;
   const f = $('fGroup').value;
   $('fGroup').replaceChildren(...options([['*', '全グループ'], ...all.groups.map(g => [g.name, g.name]), ['', '未分類']]));
   $('fGroup').value = f && [...$('fGroup').options].some(o => o.value === f) ? f : '*';
@@ -554,7 +642,6 @@ $('yearDo').onclick = () => {
     const d = await call('apiNewYear', all.year);
     $('fGrade').replaceChildren();   // 新しい学年から見せる
     setAll(d);
-    stale = true;
     $('yearBox').open = false;
     return all.year + '年度に切り替えました';
   });
@@ -583,7 +670,7 @@ function drawPlayers() {
     .sort((a, b) => (a.number || 9999) - (b.number || 9999));
   $('count').textContent = hit.length + '人';
   $('plist').replaceChildren(...hit.map(p => {
-    const b = el('button', '', 'pl' + (p.limited ? ' lim' : ''));
+    const b = el('button', '', 'pl g' + gradeOf(p) + (p.limited ? ' lim' : ''));
     const nm = el('span', p.name || '名前なし', 'nm');
     nm.append(el('small', [p.grade && ' ' + p.grade + '年', p.basic && ' ' + p.basic].filter(Boolean).join('')));
     const group = el('span', groupOf(p) || '未分類', 'chip');
@@ -628,7 +715,6 @@ $('form').onsubmit = async e => {
   for (const i of $('form').elements) if (i.name) v[i.name] = i.type === 'checkbox' ? (i.checked ? '○' : '') : i.value;
   try {
     setAll(await call('apiSavePlayer', editing && ref(editing), v));
-    stale = true;
     $('edit').close();
     say('保存しました');
   } catch (err) { $('editErr').textContent = err.message; }
@@ -653,8 +739,8 @@ function roleText(m) {
 const vsText = m => [m.date, m.title || (m.old && '(相手未記入)'), m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
 
 const FILTERS = [
-  ['出ている試合だけ', m => m.played], ['先発した試合', m => m.started], ['途中出場した試合', m => m.status === '途中出場'],
-  ['得点した試合', m => m.goals], ...['ブルー', 'イエロー', 'ホワイト'].map(t => [t + 'のときの試合', m => m.team === t]), ['すべての試合', () => true]
+  ['すべての試合', () => true], ['出ている試合だけ', m => m.played], ['先発した試合', m => m.started], ['途中出場した試合', m => m.status === '途中出場'],
+  ['得点した試合', m => m.goals], ...['ブルー', 'イエロー', 'ホワイト'].map(t => [t + 'のときの試合', m => m.team === t])
 ];
 const TEAM_COLOR = { ブルー: '#7ec8ee', イエロー: '#ffe600', ホワイト: '#fff' };
 $('fFilter').onchange = $('fGrade').onchange = () => drawFocus();
@@ -664,9 +750,21 @@ function drawFocus() {
   $('fPick').replaceChildren(...options([['', '選んでください'], ...all.players.filter(p => p.number).sort((a, b) => a.number - b.number).map(p => [p.number, p.number + ' ' + p.name])]));
   $('fPick').value = f ? f.number : '';
   $('fSum').replaceChildren(); $('fList').replaceChildren(); $('fPos').textContent = ''; $('fGrade').hidden = true;
-  if (role !== 'edit') return;
-  if (!f) { $('fHead').textContent = all.slots.length ? '' : ''; return; }
-  if (!f.number && !f.name) { $('fHead').textContent = '下の「注目する選手を変える」から選んでください'; return; }
+  // 注目選手がいないとき(閲覧者も)は、図のある試合だけを並べる
+  const plain = m => {
+    const c = el('div', '', 'fm'), row = el('div', '', 'row'), v = el('button', '図を見る');
+    v.onclick = () => openMatch(m.id);
+    row.append(v); c.append(el('b', vsText(m) || m.id), row);
+    return c;
+  };
+  $('fFilter').hidden = true;
+  if (role !== 'edit' || !f || (!f.number && !f.name)) {
+    $('fHead').textContent = '';
+    $('fList').replaceChildren(...(all.matches.length ? all.matches.map(plain) : [el('p', 'まだ試合がありません')]));
+    return;
+  }
+  $('fFilter').hidden = false;
+  const seen = new Set(f.matches.map(m => m.id)), others = all.matches.filter(m => !seen.has(m.id));
   const p = f.number && all.players.find(x => x.number === f.number);
   $('fHead').textContent = (f.number + ' ' + (f.name || '名前なし')).trim() + ' ';
   if (p) $('fHead').append(el('small', [p.grade && p.grade + '年', p.line, groupOf(p), p.basic].filter(Boolean).join(' / ')));
@@ -735,12 +833,13 @@ function drawFocus() {
     }
     const row = el('div', '', 'row'), w = el('button', '記録する'), v = el('button', '図を見る');
     w.onclick = () => openRec(m);
-    v.onclick = () => { if (!busy) { stale = false; go('match'); openMatch(m.id); } };
+    v.onclick = () => openMatch(m.id);
     row.append(w, v); c.append(row);
     return c;
   }));
+  if (FILTERS[chosenFilter][0] === 'すべての試合' && ['*', all.focus.grade].includes($('fGrade').value)) $('fList').append(...others.map(plain));
   if (f.matches.length && !shown.length) $('fList').append(el('p', 'あてはまる試合はありません'));
-  if (!f.matches.length) $('fList').append(el('p', 'まだ試合がありません。「試合」でLINEの文面を貼ると、ここに出場の様子が並びます'));
+  if (!f.matches.length) $('fList').append(el('p', 'まだ試合がありません。「文章から取り込む」か「手入力で登録」で足せます'));
 }
 function drawMine() {
   const n = focusNo();
@@ -753,6 +852,28 @@ function drawMine() {
   const g = data.goals.filter(x => x.number === n).length;
   $('mine').textContent = '★ ' + full(n) + '  ' + at.join(' → ') + (g ? '  得点 ' + g : '');
 }
+
+$('rename').onclick = () => {
+  if (busy) return;
+  const f = $('nameForm').elements;
+  f.title.value = data.match.title; f.opponent.value = data.match.opponent;
+  $('nameErr').textContent = '';
+  $('name').showModal();
+};
+$('nameCancel').onclick = () => $('name').close();
+$('nameForm').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  const f = $('nameForm').elements;
+  busy = true; $('nameSave').disabled = true; $('nameErr').textContent = '保存中…';
+  try {
+    const r = await call('apiRename', data.match.id, f.title.value, f.opponent.value);
+    await redraw();
+    show(r, true);
+    $('name').close(); say('保存しました');
+  } catch (err) { $('nameErr').textContent = err.message; }
+  finally { busy = false; $('nameSave').disabled = false; }
+};
 
 let oldFor = null;
 function openOld(m) {
@@ -827,9 +948,9 @@ function drawGroups() {
     const h = el('h2', (g.name || '未分類') + ' ' + ps.length + '人');
     h.style.background = g.color;
     box.append(h, ...ps.map(p => {
-      const b = el('button', '', (p.limited ? 'lim' : '') + (chosen.has(p.row) ? ' sel' : ''));
+      const b = el('button', '', 'g' + gradeOf(p) + (p.limited ? ' lim' : '') + (chosen.has(p.row) ? ' sel' : ''));
       b.setAttribute('aria-pressed', chosen.has(p.row));
-      b.append(lineTag(p), el('span', p.name || '名前なし'), el('small', p.number));
+      b.append(lineTag(p), el('span', p.name || '名前なし', 'nm'), el('small', p.number));
       b.onclick = () => {
         if (busy || role !== 'edit') return;
         chosen.has(p.row) ? chosen.delete(p.row) : chosen.add(p.row);
@@ -860,10 +981,9 @@ function drawMove() {
 
 function go(page) {
   for (const b of $('nav').children) b.setAttribute('aria-pressed', b.dataset.page === page);
-  for (const p of ['focus', 'match', 'players', 'groups']) $(p).hidden = p !== page;
+  for (const p of ['match', 'players', 'groups']) $(p).hidden = p !== page;
   document.querySelector('main').classList.toggle('wide', page === 'groups');
-  if (page === 'focus' && focusStale) work('読み込み中…', redraw);
-  if (page === 'match' && stale && data) $('reload').click();
+  if (page === 'match') detail(false);
 }
 for (const b of $('nav').children) b.onclick = () => { if (!busy) { say(''); go(b.dataset.page); } };
 for (const b of document.querySelectorAll('.fresh')) b.onclick = () => work('読み込み中…', async () => { await loadList(); return '最新の名簿です'; });
