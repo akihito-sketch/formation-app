@@ -49,7 +49,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .p .kit { fill:#fff; } .p .trim { fill:none; stroke:#2b1a22; stroke-opacity:.28; stroke-width:1.6; }
 .p b { position:absolute; left:0; right:0; top:11px; font-size:18px; line-height:22px; font-weight:800; color:#2b1a22; font-variant-numeric:tabular-nums; }
 .p span { position:relative; display:inline-block; max-width:100%; padding:2px 7px; border-radius:5px; background:#fff; color:var(--ink); font-size:12px; font-weight:700; overflow-wrap:anywhere; }
-.kit青 .p:not(.empty) .kit { fill:#1f5fe0; } .kit青 .p:not(.empty):not(.keeper) b { color:#fff; } .kitピンク .p:not(.empty) .kit { fill:#ff9ac4; }
+.kit青 .p:not(.empty) .kit { fill:#1f5fe0; } .kit青 .p:not(.empty):not(.keeper) b { color:#fff; } .kitピンク .p:not(.empty) .kit { fill:#e6257c; } .kitピンク .p:not(.empty):not(.keeper) b { color:#fff; }
 #pitch .p.keeper:not(.empty) .kit { fill:#b8ee2f; }
 .p span.g3,.ink .g3,#bench .g3,.g3 .nm { color:#1746c7 !important; } .p span.g2,.ink .g2,#bench .g2,.g2 .nm { color:#bd1515 !important; } .p span.g1,.ink .g1,#bench .g1,.g1 .nm { color:#08702f !important; }
 .key.lim { border:1px solid #b99ab9; } .ink { display:flex; gap:12px; font-size:13px; font-weight:700; } #boardBox .ink { padding:10px 16px 0; } #boardBox .ink span { background:#fff; border-radius:5px; padding:0 8px; }
@@ -62,7 +62,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .p.me { z-index:2; } .p.me .kit { stroke:#ffd83d; stroke-width:3; } .p.me span { background:#ffe45c; } .p.me svg { filter:drop-shadow(0 0 9px #ffd83d); }
 .p.guess span { outline:1.5px dashed #ffc46b; outline-offset:1px; }
 .p.empty .kit { fill:#ffffff14; stroke:#fff; stroke-width:1.5; stroke-dasharray:4 3; } .p.empty .trim { display:none; } .p.empty b { font-size:11px; color:#fff; } .p.empty span { background:#2b1a22c0; color:#fff; }
-.p.sel .kit { stroke:#ff4d94; stroke-width:4; } .p.sel span { box-shadow:0 0 0 3px #ff4d94; }
+.p.sel .kit { stroke:#ff4d94; stroke-width:4; } .p.sel span { box-shadow:0 0 0 3px #ff4d94; } .kitピンク .p.sel:not(.keeper) .kit { stroke:#fff; } #kits { white-space:nowrap; } #kits button { padding-left:8px; padding-right:8px; } #kits button i { border:1.5px solid #fff; }
 .p em { white-space:nowrap; position:absolute; top:-4px; left:calc(50% + 11px); min-width:20px; height:20px; padding:0 5px; border-radius:99px; font:800 11px/20px system-ui,sans-serif; background:#fff; color:#2b1a22; box-shadow:0 1px 3px #0008; } .p em.in { left:auto; right:calc(50% + 11px); background:#3ddc84; }
 .sel { border-color:#1f5fe0; box-shadow:0 0 0 3px #1f5fe0; } .p.sel { box-shadow:none; }
 .p:focus-visible { outline-color:#fff; }
@@ -491,7 +491,7 @@ function show(d, keepStage) {
   detail(true);
   draw();
 }
-const KIT_COLOR = { 白: '#fff', 青: '#1f5fe0', ピンク: '#ff9ac4' };
+const KIT_COLOR = { 白: '#fff', 青: '#1f5fe0', ピンク: '#e6257c' };
 function drawKits() {
   $('pitch').className = 'kit' + data.match.kit;
   $('kits').replaceChildren('ユニフォーム', ...Object.keys(KIT_COLOR).map(k => {
