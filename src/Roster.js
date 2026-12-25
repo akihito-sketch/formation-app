@@ -18,8 +18,28 @@ function findRef_(roster, ref) {
 // 新しい行(_row なし)は中身だけ変え、最後にまとめて追加する
 function setField_(sheet, row, header, value) {
   if ((row[header] || '') === value) return;
+  if (header === 'グループ' && row._groupBefore === undefined) row._groupBefore = row[header] || '';
   row[header] = value;
   if (row._row) setCell_(sheet, row, header, value);
+}
+
+// setField_ でグループが変わった選手を履歴に残す。履歴は追加だけで、書き換えない。
+function logGroups_(book, rows) {
+  var changed = rows.filter(function (r) { return r._groupBefore !== undefined && r._groupBefore !== (r['グループ'] || ''); });
+  if (!changed.length) return;
+  if (!book.getSheetByName(SHEETS_.history.name)) ensureSheets_(book);
+  var now = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm');
+  append_(sheet_(book, 'history'), changed.map(function (r) {
+    return [now, num_(r['背番号']), r['名前'] || '', r._groupBefore || '未分類', r['グループ'] || '未分類'];
+  }));
+}
+
+// 新しい順。前の版で作ったシートにはまだないので、そのときは空にする。
+function readHistory_(book) {
+  if (!book.getSheetByName(SHEETS_.history.name)) return [];
+  return rows_(book, 'history').map(function (r) {
+    return { time: r['日時'], number: num_(r['背番号']), name: r['名前'], from: r['変更前'], to: r['変更後'] };
+  }).reverse();
 }
 
 // 番号だけの行を、名前のある行にまとめる
@@ -48,6 +68,7 @@ function apiSavePlayer(ref, input) {
     if (other) absorb_(sheet, target, other);
     if (other) sheet.deleteRow(other._row);
     if (!ref) appendPlayers_(sheet, [target]);
+    logGroups_(book, [target]);
     SpreadsheetApp.flush();
     return load_(book);
   });
@@ -59,8 +80,9 @@ function apiMoveGroup(refs, group) {
     checkGroup_(book, group);
     var sheet = sheet_(book, 'players');
     var roster = rows_(book, 'players');
-    refs.map(function (ref) { return findRef_(roster, ref); })
-      .forEach(function (row) { setField_(sheet, row, 'グループ', group); });
+    var moved = refs.map(function (ref) { return findRef_(roster, ref); });
+    moved.forEach(function (row) { setField_(sheet, row, 'グループ', group); });
+    logGroups_(book, moved);
     SpreadsheetApp.flush();
     return load_(book);
   });
@@ -112,6 +134,7 @@ function apiImportCsv(text) {
     removed.map(function (p) { return p._row; }).filter(Boolean).sort(function (a, b) { return b - a; })
       .forEach(function (row) { sheet.deleteRow(row); });
     appendPlayers_(sheet, roster.filter(function (p) { return !p._row; }));
+    logGroups_(book, roster);
     return result;
   });
 }

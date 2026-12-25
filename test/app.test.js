@@ -179,3 +179,20 @@ test('タイトルはスプレッドシートの名前になる。未設定で�
   assert.equal(g.doGet().title, '新しい名前');
   assert.equal(g.call('apiLoad').title, '新しい名前');
 });
+
+test('グループの変更は、移動・編集・CSVのどれでも履歴に残る', () => {
+  const g = numbersOnly();
+  delete g.sheets['グループ履歴'];   // 前の版で作ったシート
+  assert.deepEqual(g.call('apiLoad').history, []);
+  g.call('apiImportCsv', NAMES);
+  g.call('apiImportCsv', NAMES);
+  const a = g.call('apiLoad').players.find(p => p.name === '見本 甲');
+  g.call('apiMoveGroup', [a], 'White');
+  g.call('apiMoveGroup', [a], 'White');
+  g.call('apiSavePlayer', a, { 背番号: '80', 名前: a.name, グループ: '' });
+  const h = g.call('apiLoad').history;
+  assert.match(h[0].time, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+  assert.deepEqual(h.map(x => [x.number, x.name, x.from, x.to].join('|')), [
+    '80|見本 甲|White|未分類', '|見本 甲|Blue|White', '|見本 乙|未分類|White', '|見本 甲|未分類|Blue'
+  ]);
+});

@@ -39,7 +39,7 @@ module.exports = function load() {
     SpreadsheetApp: { openById: open, create: () => open('first'), flush() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-    Utilities: { getUuid: () => crypto.randomUUID() }
+    Utilities: { getUuid: () => crypto.randomUUID(), formatDate: d => new Date(d.getTime() + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ') }
   });
   const src = path.join(__dirname, '../src');
   fs.readdirSync(src).filter(f => f.endsWith('.js')).forEach(f => vm.runInContext(fs.readFileSync(path.join(src, f), 'utf8'), ctx, { filename: f }));

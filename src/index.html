@@ -53,6 +53,7 @@ main.wide { max-width:1100px; }
 dialog { border:0; border-radius:12px; width:min(94vw,460px); padding:16px; color:inherit; } dialog::backdrop { background:#0008; }
 dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; min-height:44px; } .check input { width:22px; height:22px; }
 #editErr { color:#7d1a10; margin:6px 0; }
+#histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
 ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </style>
 </head>
@@ -108,6 +109,11 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div id="board"></div>
     <div class="bar"><span><i class="key lim"></i> 限定参加</span></div>
     <div id="move" hidden><div id="moveText"></div><div id="moveTo"></div></div>
+    <details id="histBox">
+      <summary>グループ変更の履歴</summary>
+      <ul id="hist"></ul>
+      <button id="histMore" hidden>もっと見る</button>
+    </details>
   </div>
 
   <dialog id="edit"><form method="dialog" id="form">
@@ -120,6 +126,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label>グループ<select name="グループ"></select></label>
     <label>基本ポジション<select name="基本ポジション"></select></label>
     <label class="check"><input name="限定参加" type="checkbox"> 限定参加</label>
+    <div id="editHist" hidden><b>グループの履歴</b><ul></ul></div>
     <p id="editErr" role="alert"></p>
     <div class="row"><button type="button" id="cancel">やめる</button><button class="go" id="save" type="submit">保存</button></div>
   </form></dialog>
@@ -128,7 +135,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 const $ = id => document.getElementById(id);
 const STAGES = { first: '前半', second: '後半', after: '交代後' };
 let data = null, stage = 'first', picked = null, history = [], busy = false;
-let all = { players: [], groups: [], slots: [], matches: [] }, chosen = new Set(), editing = null, stale = false;
+let all = { players: [], groups: [], slots: [], matches: [], history: [] }, histMax = 50, chosen = new Set(), editing = null, stale = false;
 
 const call = (fn, ...args) => new Promise((ok, ng) =>
   google.script.run.withSuccessHandler(ok).withFailureHandler(ng)[fn](...args));
@@ -294,7 +301,14 @@ function setAll(d) {
   $('fGroup').value = f && [...$('fGroup').options].some(o => o.value === f) ? f : '*';
   drawPlayers();
   drawGroups();
+  drawHistory();
 }
+function drawHistory() {
+  list('hist', all.history.slice(0, histMax).map(h =>
+    h.time + '  ' + [h.number, h.name].filter(Boolean).join(' ') + '  ' + h.from + ' → ' + h.to), 'まだありません');
+  $('histMore').hidden = all.history.length <= histMax;
+}
+$('histMore').onclick = () => { histMax += 100; drawHistory(); };
 function options(pairs) {
   return pairs.map(([v, t]) => { const o = el('option', t); o.value = v; return o; });
 }
@@ -341,6 +355,10 @@ function openEdit(p) {
   f['グループ'].value = p ? groupOf(p) : '';
   f['基本ポジション'].value = p ? p.basic : '';
   f['限定参加'].checked = !!p && p.limited;
+  // 名前で探す。名前がまだない選手は背番号で探す
+  const past = p ? all.history.filter(h => p.name ? flat(h.name) === flat(p.name) : !h.name && h.number === p.number) : [];
+  $('editHist').hidden = !past.length;
+  $('editHist').querySelector('ul').replaceChildren(...past.map(h => el('li', h.time + '  ' + h.from + ' → ' + h.to)));
   $('edit').showModal();
 }
 $('form').onsubmit = async e => {

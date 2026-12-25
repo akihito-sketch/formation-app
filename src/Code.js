@@ -50,6 +50,7 @@ function load_(book) {
     title: book.getName(),
     players: publicPlayers_(readRoster_(book)),
     groups: readGroups_(book),
+    history: readHistory_(book),
     slots: readSlots_(book),
     matches: readMatches_(book).map(function (m) {
       return { id: m.id, date: m.date, title: m.title, opponent: m.opponent };
