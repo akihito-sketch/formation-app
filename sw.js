@@ -1,15 +1,18 @@
-// 画面のファイルだけを保存する。窓口(GAS)との通信は別サイトなので、ここでは保存しない。
-const C = 'formation-v2';
+// 画面のファイルを端末に置き、起動のたびに取り直さない。窓口(GAS)との通信は別サイトなので、ここでは扱わない。
+// C は中身から作る版の印。ファイルを変えたら npm run stamp で付け直す(忘れるとテストが止まる)。
+const C = 'formation-85d36f4ff5';
+const FILES = ['./', './manifest.json', ...['Store', 'Book', 'Parser', 'Placement', 'Names', 'Years', 'Focus', 'History', 'Roster', 'Api'].map(f => `./app/${f}.js`)];
 self.addEventListener('install', e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(C).then(c => c.addAll(['./', './manifest.json', ...['Store', 'Book', 'Parser', 'Placement', 'Names', 'Years', 'Focus', 'History', 'Roster', 'Api'].map(f => `./app/${f}.js`)])));
+  // 新旧が混ざらないよう、版の印を付けて全部取り直す
+  e.waitUntil(caches.open(C).then(c => Promise.all(FILES.map(f => fetch(f + '?v=' + C, { cache: 'reload' }).then(r => {
+    if (!r.ok) throw new Error(f);
+    return c.put(f, r);
+  })))));
 });
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('formation-') && k !== C).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(r => {
-    if (r.ok) { const k = r.clone(); caches.open(C).then(c => c.put(e.request, k)); }
-    return r;
-  }).catch(() => caches.match(e.request)));
+  e.respondWith(caches.open(C).then(c => c.match(e.request, { ignoreSearch: true })).then(r => r || fetch(e.request)));
 });

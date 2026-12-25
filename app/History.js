@@ -5,6 +5,7 @@ function historyPlace_(text) {
   var out = { played: !!t, started: false, full: false, status: '未記入' };
   if (!t) return out;
   out.status = '出場';   // 「3本目」などは、先発か途中かを決めつけない
+  if (/^後半途中交代/.test(t)) return out;   // 入ったのか下がったのか分からない
   if (/フル/.test(t)) { out.started = out.full = true; out.status = 'フル出場'; }
   else if (/^前半/.test(t)) { out.started = true; out.status = /後半|途中/.test(t) ? '先発・途中交代' : '先発'; }
   else if (/^後半|^\d{1,3}:\d{2}/.test(t)) out.status = '途中出場';
@@ -39,54 +40,119 @@ function readOld_(book, person, matches) {
   });
 }
 
-// 注目選手の記録として取り込む。同じ日・同じ相手の行は二重に入れない。
-function apiImportHistory_(text) {
-  var rows = parseCsv_(text);
-  var head = (rows.shift() || []).map(function (h) { return h.trim(); });
-  ['学年', '日付', '相手'].forEach(function (h) { if (head.indexOf(h) < 0) throw new Error('1行目に「' + h + '」の見出しが必要です'); });
+var OLD_FIELDS_ = ['日付', '相手', '出場時間帯', 'ポジション', '記録'];
 
-  return withBook_(function (book) {
-    ensureSheets_(book);
-    var now = focusPerson_(readRoster_(book));
-    if (!now) throw new Error('先に「注目する選手を変える」で選手を選んでください');
-    if (!now.id) {
-      now.id = 'P' + newId_();
-      setCell_(sheet_(book, 'players'), now.row, '選手ID', now.id);
-    }
-    saveSetting_('FOCUS_ID', now.id);
-    var sheet = sheet_(book, 'old');
-    var seen = {};
-    rows_(book, 'old').forEach(function (r) { seen[[r['選手ID'], r['日付'], nameKey_(r['相手'])].join('|')] = true; });
-    var result = { added: 0, same: 0, skipped: 0 };
-    var add = [];
-    rows.forEach(function (r) {
+// 学年が書かれていなければ、試合日と今の学年から決める。入学前の試合は1年生に入れる
+function gradeOn_(book, person, date) {
+  var g = gradeOf_(person.grade);
+  return g ? String(Math.min(3, Math.max(1, g - (rosterYear_(readPast_(book)) - yearOf_(date))))) : '';
+}
+
+function isoDate_(y, m, d) {
+  return y + '-' + ('0' + d3_(m)).slice(-2) + '-' + ('0' + d3_(d)).slice(-2);
+}
+function d3_(s) { return String(Number(s)); }
+
+// 「学年,日付,相手…」の見出しがあるCSVか、スプシからコピーした「年 月 日 相手 出場時間帯 ポジション 記録」の並びを読む
+function historyRows_(text) {
+  text = String(text || '');
+  var rows = parseCsv_(text, text.indexOf('\t') >= 0 ? '\t' : ',').map(function (r) { return r.map(function (c) { return c.trim(); }); });
+  var out = { list: [], skipped: 0 };
+  var head = rows[0] || [];
+  if (head.indexOf('日付') >= 0) {
+    rows.slice(1).forEach(function (r) {
       var v = {};
-      SHEETS_.old.head.forEach(function (h) { v[h] = head.indexOf(h) < 0 ? '' : (r[head.indexOf(h)] || '').trim().slice(0, 200); });
+      ['学年'].concat(OLD_FIELDS_).forEach(function (h) { v[h] = head.indexOf(h) < 0 ? '' : r[head.indexOf(h)] || ''; });
       var d = v['日付'].normalize('NFKC').match(/^(\d{4})[\/.\-年](\d{1,2})[\/.\-月](\d{1,2})/);
-      if (!d || !v['相手'] || !gradeOf_(v['学年'])) { result.skipped++; return; }
-      v['日付'] = d[1] + '-' + ('0' + d[2]).slice(-2) + '-' + ('0' + d[3]).slice(-2);
-      v['学年'] = String(gradeOf_(v['学年']));
-      v['選手ID'] = now.id;
-      v['名前'] = now.name;
-      var key = [now.id, v['日付'], nameKey_(v['相手'])].join('|');
-      if (seen[key]) { result.same++; return; }
-      seen[key] = true;
-      add.push(v);
-      result.added++;
+      if (!d) { out.skipped++; return; }
+      v['日付'] = isoDate_(d[1], d[2], d[3]);
+      out.list.push(v);
     });
-    appendPlayers_(sheet, add);
+    return out;
+  }
+  rows.forEach(function (r) {
+    var n = r.map(function (c) { return c.normalize('NFKC'); });
+    var y = n.findIndex(function (c, i) { return /^20\d\d$/.test(c) && /^\d{1,2}$/.test(n[i + 1] || '') && /^\d{1,2}$/.test(n[i + 2] || ''); });
+    if (y < 0) { if (!/年/.test(n.join(''))) out.skipped++; return; }   // 見出しの行は数えない
+    out.list.push({ '日付': isoDate_(n[y], n[y + 1], n[y + 2]), '相手': r[y + 3] || '', '出場時間帯': r[y + 4] || '', 'ポジション': r[y + 5] || '', '記録': r[y + 6] || '' });
+  });
+  return out;
+}
+
+// 履歴を結びつける選手。IDがなければ付ける
+function oldPerson_(book) {
+  ensureSheets_(book);
+  var now = focusPerson_(readRoster_(book));
+  if (!now) throw new Error('先に「注目する選手を変える」で選手を選んでください');
+  if (!now.id) {
+    now.id = 'P' + newId_();
+    setCell_(sheet_(book, 'players'), now.row, '選手ID', now.id);
+  }
+  saveSetting_('FOCUS_ID', now.id);
+  return now;
+}
+
+function newOld_(book, person, v) {
+  var row = { '選手ID': person.id, '名前': person.name, '学年': String(gradeOf_(v['学年']) || gradeOn_(book, person, v['日付'])) };
+  OLD_FIELDS_.forEach(function (h) { row[h] = String(v[h] || '').slice(0, 200); });
+  return row;
+}
+
+// 取り込む。同じ日・同じ相手の行は新しい内容に直し、二重に入れない。空欄では上書きしない。
+// 相手の名前だけ変わった行は、その日の残りが1件ずつなら同じ試合とみなす。
+function apiImportHistory_(text) {
+  var read = historyRows_(text);
+  if (!read.list.length) throw new Error('試合の行が見つかりません。日付の入った行をコピーして貼ってください');
+  return withBook_(function (book) {
+    var now = oldPerson_(book);
+    var sheet = sheet_(book, 'old');
+    var have = rows_(book, 'old').filter(function (r) { return r['選手ID'] === now.id; });
+    var result = { added: 0, updated: 0, same: 0, skipped: read.skipped };
+    var pair = function (v, r) {
+      v.done = r.used = true;
+      var changed = OLD_FIELDS_.filter(function (h) { return v[h] && v[h] !== r[h]; });
+      changed.forEach(function (h) { setCell_(sheet, r, h, v[h].slice(0, 200)); });
+      result[changed.length ? 'updated' : 'same']++;
+    };
+    var free = function (list, date) { return list.filter(function (x) { return x['日付'] === date && !x.used && !x.done; }); };
+    read.list.forEach(function (v) {
+      var r = free(have, v['日付']).filter(function (x) { return nameKey_(x['相手']) === nameKey_(v['相手']); })[0];
+      if (r) pair(v, r);
+    });
+    read.list.forEach(function (v) {
+      if (v.done) return;
+      var a = free(have, v['日付']);
+      if (a.length === 1 && free(read.list, v['日付']).length === 1) pair(v, a[0]);
+    });
+    var add = read.list.filter(function (v) { return !v.done; });
+    appendPlayers_(sheet, add.map(function (v) { return newOld_(book, now, v); }));
+    result.added = add.length;
     return result;
   });
 }
 
-// 取り込んだ記録を直す。ref は画面が見ていた {id, date, title}
+// 1試合を手で足す(ref なし)か、直す。相手は空でもよい。ref は画面が見ていた {id, date, title}
 function apiSaveOld_(ref, input) {
   return withBook_(function (book) {
-    var row = rows_(book, 'old').filter(function (r) { return '履歴' + r._row === ref.id; })[0];
-    if (!row || row['日付'] !== ref.date || row['相手'] !== ref.title) throw new Error('記録が変わっています。読み込み直してからやり直してください');
     var v = {};
-    ['日付', '相手', '出場時間帯', 'ポジション', '記録'].forEach(function (h) { v[h] = String((input && input[h]) || '').trim().slice(0, 200); });
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v['日付']) || !v['相手']) throw new Error('日付と相手を入れてください');
-    Object.keys(v).forEach(function (h) { if (row[h] !== v[h]) setCell_(sheet_(book, 'old'), row, h, v[h]); });
+    OLD_FIELDS_.forEach(function (h) { v[h] = String((input && input[h]) || '').trim().slice(0, 200); });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v['日付'])) throw new Error('日付を入れてください');
+    if (!ref) {
+      var now = oldPerson_(book);
+      appendPlayers_(sheet_(book, 'old'), [newOld_(book, now, v)]);
+      return;
+    }
+    var row = findOld_(book, ref);
+    OLD_FIELDS_.forEach(function (h) { if (row[h] !== v[h]) setCell_(sheet_(book, 'old'), row, h, v[h]); });
   });
+}
+
+function apiDeleteOld_(ref) {
+  return withBook_(function (book) { sheet_(book, 'old').deleteRow(findOld_(book, ref)._row); });
+}
+
+function findOld_(book, ref) {
+  var row = rows_(book, 'old').filter(function (r) { return '履歴' + r._row === ref.id; })[0];
+  if (!row || row['日付'] !== ref.date || row['相手'] !== ref.title) throw new Error('記録が変わっています。読み込み直してからやり直してください');
+  return row;
 }

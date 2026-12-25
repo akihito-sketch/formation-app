@@ -61,7 +61,7 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
 #login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
-#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } #sync { position:fixed; right:12px; top:8px; font-size:12px; color:var(--sub); } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
+#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } #oldDelete { margin:12px 0 0; } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
 #nav button { padding:8px 2px; font-size:14px; white-space:nowrap; }
 #fHead { font-size:20px; font-weight:700; } #fHead small { font-size:14px; font-weight:400; color:var(--sub); }
 #fSum { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; } #fSum div { display:flex; flex-direction:column-reverse; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 4px; text-align:center; }
@@ -76,7 +76,6 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 <body>
 <main>
   <h1 id="appTitle">試合記録</h1>
-  <div id="sync" hidden>最新を確認中…</div>
   <div id="msg" role="status" hidden></div>
 
   <div id="login" hidden>
@@ -100,13 +99,13 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <select id="fGrade" aria-label="学年" hidden></select>
     <dl id="fSum"></dl>
     <p id="fPos"></p>
-    <h2>試合ごとの記録</h2>
+    <div class="bar"><h2>試合ごとの記録</h2><button id="oldAdd">試合を手入力で追加</button></div>
     <select id="fFilter" aria-label="試合を絞り込む"></select>
     <div id="fList"></div>
     <details><summary>注目する選手を変える</summary><label>選手<select id="fPick"></select></label></details>
-    <details id="oldBox"><summary>今までの出場記録を取り込む</summary>
-      <label for="oldCsv">CSVの見出し: 学年, 日付, 相手, 出場時間帯, ポジション, 記録</label>
-      <input id="oldCsv" type="file" accept=".csv,text/csv">
+    <details id="oldBox"><summary>スプシの出場記録を貼って取り込む</summary>
+      <label for="oldText">スプシで「年・月・日・相手・出場時間帯…」の行を選んでコピーし、ここに貼る。同じ試合は新しい内容に直ります</label>
+      <textarea id="oldText" placeholder="ここに貼り付け"></textarea>
       <button class="go" id="oldImport">取り込む</button>
     </details>
   </div>
@@ -195,13 +194,14 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="row"><button type="button" id="whoCancel">やめる</button><button class="go" id="whoSave" type="submit">この選手で作成</button></div>
   </form></dialog>
   <dialog id="old"><form method="dialog" id="oldForm">
-    <h2>記録を直す</h2>
+    <h2 id="oldTitle"></h2>
     <label>日付<input name="日付" type="date" required></label>
-    <label>相手(大会名なども)<input name="相手" maxlength="200" required></label>
-    <label>出場時間帯(例: フル出場、前半、3本目)<input name="出場時間帯" maxlength="200"></label>
+    <label>相手(大会名なども。空欄でもよい)<input name="相手" maxlength="200"></label>
+    <label>出場時間帯(例: フル出場、前半、3本目)<input name="出場時間帯" maxlength="200" list="times"></label><datalist id="times"><option>フル出場<option>前半<option>後半<option>1本目<option>2本目<option>3本目<option>4本目</datalist>
     <label>ポジション<input name="ポジション" maxlength="200"></label>
     <label>記録(例: ゴール、アシスト)<input name="記録" maxlength="200"></label>
     <p id="oldErr" role="alert"></p>
+    <button type="button" id="oldDelete">この試合を消す</button>
     <div class="row"><button type="button" id="oldCancel">やめる</button><button class="go" id="oldSave" type="submit">保存</button></div>
   </form></dialog>
   <dialog id="rec"><form method="dialog" id="recForm">
@@ -254,7 +254,10 @@ async function post(body) {
   return r;
 }
 function take(r) {
-  snap = { role: r.role, title: r.title, sheets: r.sheets, rev: r.rev, seed: r.seed };
+  // アプリが使うシートだけを持つ。ほかの大きなタブまで残すと、端末に入りきらない
+  const sheets = {};
+  for (const k in SHEETS_) if (r.sheets[SHEETS_[k].name]) sheets[SHEETS_[k].name] = r.sheets[SHEETS_[k].name];
+  snap = { role: r.role, title: r.title, sheets, rev: r.rev, seed: r.seed };
   role = r.role;
   document.body.classList.toggle('view', role !== 'edit');
   try { localStorage.setItem(LS.cache, JSON.stringify(snap)); } catch (e) { localStorage.removeItem(LS.cache); }
@@ -471,10 +474,11 @@ async function readCsv(id) {
   catch (e) { return new TextDecoder('shift_jis').decode(buf); }
 }
 $('oldImport').onclick = () => work('取り込み中…', async () => {
-  const r = await call('apiImportHistory', await readCsv('oldCsv'));
+  const r = await call('apiImportHistory', $('oldText').value);
+  $('oldText').value = '';
   await redraw();
   $('oldBox').open = false;
-  return `${r.added}試合を取り込みました` + (r.same ? `。登録済み${r.same}件` : '') + (r.skipped ? `。日付・相手・学年がなく飛ばした行${r.skipped}件` : '');
+  return `取り込みました。追加${r.added}試合、直した${r.updated}試合、変わりなし${r.same}試合` + (r.skipped ? `、日付がなく飛ばした行${r.skipped}件` : '');
 });
 $('import').onclick = () => work('取り込み中…', async () => {
   const r = await call('apiImportCsv', await readCsv('csv'));
@@ -493,7 +497,6 @@ async function loadList() {
 // 前回の内容を見せたまま、裏で最新を確かめる。その間も操作できる
 async function refresh() {
   const before = snap.rev;
-  $('sync').hidden = false;
   try {
     await post({ fn: 'load' });
     if (snap.rev === before) return;
@@ -501,7 +504,7 @@ async function refresh() {
     await redraw();
     if (data && !$('view').hidden) show(await call('apiOpen', data.match.id), true);
   } catch (e) { if (!busy) say(e.message, true); }
-  finally { $('sync').hidden = true; }
+  finally { $('app').dataset.fresh = 1; }
 }
 async function redraw() {
   const d = await call('apiLoad');
@@ -645,10 +648,10 @@ function roleText(m) {
   const at = Object.keys(POS).filter(k => m.slots[k]).map(k => POS[k] + ' ' + m.slots[k]);
   return [...at, ...m.events.map(e => (e.time + ' ' + e.type).trim())].join(' / ');
 }
-const vsText = m => [m.date, m.title, m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
+const vsText = m => [m.date, m.title || (m.old && '(相手未記入)'), m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
 
 const FILTERS = [
-  ['出ている試合だけ', m => m.played], ['先発した試合', m => m.started], ['途中出場した試合', m => m.status === '途中出場'],
+  ['出ている試合(未記入も含む)', m => m.played || m.status === '未記入'], ['先発した試合', m => m.started], ['途中出場した試合', m => m.status === '途中出場'],
   ['得点した試合', m => m.goals], ['すべての試合', () => true]
 ];
 $('fFilter').onchange = $('fGrade').onchange = () => drawFocus();
@@ -738,25 +741,33 @@ let oldFor = null;
 function openOld(m) {
   oldFor = m;
   const f = $('oldForm').elements;
-  f['日付'].value = m.date; f['相手'].value = m.title; f['出場時間帯'].value = m.time;
-  f['ポジション'].value = m.slots.old || ''; f['記録'].value = m.note;
+  $('oldTitle').textContent = m ? '記録を直す' : '試合を追加';
+  $('oldDelete').hidden = !m;
+  f['日付'].value = m ? m.date : $('date').value; f['相手'].value = m ? m.title : ''; f['出場時間帯'].value = m ? m.time : '';
+  f['ポジション'].value = m ? m.slots.old || '' : ''; f['記録'].value = m ? m.note : '';
   $('oldErr').textContent = '';
   $('old').showModal();
 }
 $('oldCancel').onclick = () => $('old').close();
-$('oldForm').onsubmit = async e => {
-  e.preventDefault();
+$('oldAdd').onclick = () => { if (!busy) openOld(null); };
+async function saveOld(done, fn, ...args) {
   if (busy) return;
-  busy = true; $('oldSave').disabled = true; $('oldErr').textContent = '保存中…';
+  busy = true; $('oldSave').disabled = $('oldDelete').disabled = true; $('oldErr').textContent = '保存中…';
+  try {
+    await call(fn, ...args);
+    await redraw();
+    $('old').close(); say(done);
+  } catch (err) { $('oldErr').textContent = err.message; }
+  finally { busy = false; $('oldSave').disabled = $('oldDelete').disabled = false; }
+}
+const oldRef = () => oldFor && { id: oldFor.id, date: oldFor.date, title: oldFor.title };
+$('oldForm').onsubmit = e => {
+  e.preventDefault();
   const v = {};
   for (const i of $('oldForm').elements) if (i.name) v[i.name] = i.value;
-  try {
-    await call('apiSaveOld', { id: oldFor.id, date: oldFor.date, title: oldFor.title }, v);
-    await redraw();
-    $('old').close(); say('保存しました');
-  } catch (err) { $('oldErr').textContent = err.message; }
-  finally { busy = false; $('oldSave').disabled = false; }
+  saveOld(oldFor ? '保存しました' : '追加しました', 'apiSaveOld', oldRef(), v);
 };
+$('oldDelete').onclick = () => { if (confirm(vsText(oldFor) + '\n\nこの試合の記録を消しますか?')) saveOld('消しました', 'apiDeleteOld', oldRef()); };
 
 let recFor = null;
 function openRec(m) {
@@ -858,7 +869,14 @@ if (!$('app').hidden) {
   } catch (e) { snap = null; localStorage.removeItem(LS.cache); }
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList);
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // 新しい版が届いたら、入力の途中でなければ開き直す
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (had && !busy && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('textarea')].some(t => t.value)) location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>

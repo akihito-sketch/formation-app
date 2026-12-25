@@ -409,8 +409,8 @@ test('前の記録を取り込み、学年ごとに出す', () => {
     '2,2026/6/1,C高校,前半～後半途中まで,,アシスト\n2,2026/6/2,D高校,68:40～,,アシスト？\n2,2026/6/3,E高校,,,\n2,2026/12/25,森高校,前半,,\n2,あした,F高校,前半,,\n';
   assert.throws(() => g.call('apiImportHistory', csv), /先に/);
   g.call('apiSetFocus', '58');
-  assert.deepEqual(g.call('apiImportHistory', csv), { added: 6, same: 0, skipped: 1 });
-  assert.deepEqual(g.call('apiImportHistory', csv), { added: 0, same: 6, skipped: 1 });
+  assert.deepEqual(g.call('apiImportHistory', csv), { added: 6, updated: 0, same: 0, skipped: 1 });
+  assert.deepEqual(g.call('apiImportHistory', csv), { added: 0, updated: 0, same: 6, skipped: 1 });
   g.call('apiCreate', NAME_TEXT, '2026-12-25');   // 履歴にもある試合。アプリの記録だけを出す
   let f = g.call('apiLoad').focus;
   assert.deepEqual(f.matches.map(m => [m.grade, m.status, m.goals, m.assists, m.started]), [
@@ -429,9 +429,41 @@ test('取り込んだ記録を直せる', () => {
   g.call('apiSetFocus', '58');
   g.call('apiImportHistory', '学年,日付,相手,出場時間帯\n2,2026-12-12,A高校,フル出場\n');
   const m = g.call('apiLoad').focus.matches[0], v = { 日付: m.date, 相手: 'B大学(決勝)', 出場時間帯: m.time, 記録: 'ゴール' };
-  assert.throws(() => g.call('apiSaveOld', m, { ...v, 相手: '' }), /入れてください/);
+  assert.throws(() => g.call('apiSaveOld', m, { ...v, 日付: '' }), /入れてください/);
   g.call('apiSaveOld', m, v);
   const n = g.call('apiLoad').focus.matches;
   assert.deepEqual([n.length, n[0].title, n[0].status, n[0].goals], [1, 'B大学(決勝)', 'フル出場', 1]);
   assert.throws(() => g.call('apiSaveOld', m, v), /変わっています/);
+});
+
+test('スプシの行を貼り直すと、同じ試合は直り、二重にならない', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');   // 2年生
+  const line = (...c) => c.join('\t');
+  const first = [line('', '2年生'), line('', '年', '月', '日', '相手', '出場時間帯'), line('1', '2026', '12', '12', 'A高校', 'フル出場'), line('2', '2026', '12', '19', 'TRM'),
+    line('3', '2026', '12', '23', 'Cup'), line('4', '2026', '12', '25', '', '3本目', '', '', '"https://example.com/a\nhttps://example.com/b"'), line('5', '2025', '3', '30', 'B高校', '前半', '', 'ゴール')].join('\n');
+  assert.deepEqual(g.call('apiImportHistory', first), { added: 5, updated: 0, same: 0, skipped: 0 });
+  const later = [line('1', '2026', '12', '12', 'C大学', 'フル出場'), line('3', '2026', '12', '23', 'D高校(Cup)', '後半途中交代'), line('4', '2026', '12', '25', 'E高校'), line('6', '2026', '12', '25', 'F高校')].join('\n');
+  assert.deepEqual(g.call('apiImportHistory', later), { added: 2, updated: 2, same: 0, skipped: 0 });   // 25日は2件あり、どちらか決められない
+  const ms = g.call('apiLoad').focus.matches;
+  assert.deepEqual(ms.map(m => [m.date, m.title, m.status, m.grade]).sort(), [['2025-03-30', 'B高校', '先発', '1'], ['2026-12-12', 'C大学', 'フル出場', '2'], ['2026-12-19', 'TRM', '未記入', '2'],
+    ['2026-12-23', 'D高校(Cup)', '出場', '2'], ['2026-12-25', '', '出場', '2'], ['2026-12-25', 'E高校', '未記入', '2'], ['2026-12-25', 'F高校', '未記入', '2']].sort());
+  assert.ok(!JSON.stringify(g.sheets['出場履歴'].v).includes('http'));
+});
+
+test('試合を手で足し、消せる。相手は空でもよい', () => {
+  const g = app();
+  assert.throws(() => g.call('apiSaveOld', null, { 日付: '2026-12-26' }), /先に/);
+  g.call('apiSetFocus', '58');
+  g.call('apiSaveOld', null, { 日付: '2026-12-26', 出場時間帯: '前半', 記録: 'ゴール' });
+  g.call('apiSaveOld', null, { 日付: '2025-06-01', 相手: 'A高校' });
+  let ms = g.call('apiLoad').focus.matches;
+  assert.deepEqual(ms.map(m => [m.title, m.grade, m.goals]), [['', '2', 1], ['A高校', '1', 0]]);
+  g.call('apiDeleteOld', ms[0]);
+  ms = g.call('apiLoad').focus.matches;
+  assert.deepEqual(ms.map(m => m.title), ['A高校']);
+});
+
+test('画面のファイルを変えたら、版の印も変わっている', () => {
+  assert.ok(fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8').includes("'" + require('../dev/stamp')() + "'"), 'npm run stamp を実行してください');
 });

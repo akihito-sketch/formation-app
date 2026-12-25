@@ -4,7 +4,7 @@
 var API_ = {
   apiLoad: false, apiOpen: false,
   apiInit: true, apiCreate: true, apiSwap: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
-  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true
+  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true
 };
 
 function apiTable_() {
@@ -12,7 +12,7 @@ function apiTable_() {
     apiLoad: apiLoad_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
     apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_,
-    apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_
+    apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_
   };
 }
 
@@ -219,7 +219,8 @@ function conflict_() {
   throw new Error('ほかの人が配置を変えています。最新の配置を読み直しました');
 }
 
-function parseCsv_(text) {
+function parseCsv_(text, comma) {
+  comma = comma || ',';
   var rows = [[]];
   var cell = '';
   var quoted = false;
@@ -231,7 +232,7 @@ function parseCsv_(text) {
       else if (text[i + 1] === '"') { cell += '"'; i++; }
       else quoted = false;
     } else if (c === '"') quoted = true;
-    else if (c === ',') { rows[rows.length - 1].push(cell); cell = ''; }
+    else if (c === comma) { rows[rows.length - 1].push(cell); cell = ''; }
     else if (c === '\n') { rows[rows.length - 1].push(cell); cell = ''; rows.push([]); }
     else cell += c;
   }

@@ -6,6 +6,7 @@ g.setup();
 g.call('apiImportCsv', fs.readFileSync(path.join(__dirname, 'players.sample.csv'), 'utf8'));
 if (process.env.SEED) { g.gas.SEED_ = JSON.parse(fs.readFileSync(process.env.SEED, 'utf8')); }
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', json: 'application/json', png: 'image/png' };
+if (process.env.BIG) g.gas.SpreadsheetApp.openById().insertSheet('関係ないタブ').v = Array.from({ length: 900 }, () => ['x'.repeat(8000)]);
 http.createServer((req, res) => {
   const [url, q] = req.url.split('?');
   if (req.method === 'POST') {
