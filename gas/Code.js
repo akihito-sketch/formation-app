@@ -18,8 +18,11 @@ function doPost(e) {
   var out;
   try {
     var req = JSON.parse(e.postData.contents);
-    var role = role_(req.key);
-    if (!role) {
+    var locked = fails_().count >= MAX_FAILS_;
+    var role = locked ? '' : role_(req.key);
+    if (locked) {
+      out = { ok: false, code: 'locked', error: '合言葉のまちがいが続いたため止めています。1時間ほど待ってください' };
+    } else if (!role) {
       Utilities.sleep(1500);
       out = { ok: false, code: 'bad_key', error: '合言葉が違います' };
     } else {
@@ -43,14 +46,37 @@ function run_(fn, args, role) {
   return table[fn].apply(null, args);
 }
 
-// 合言葉はスクリプト プロパティの EDIT_KEY(変更できる)と VIEW_KEY(見るだけ)。10文字未満は無効。
+// 短い合言葉でも総当たりされないよう、1時間に10回まちがえたら、正しい合言葉も含めて止める。
+// すぐ解除したいときは、スクリプト プロパティの FAILS を消す。
+var MAX_FAILS_ = 10;
+
+function fails_() {
+  var f = {};
+  try { f = JSON.parse(PropertiesService.getScriptProperties().getProperty('FAILS')) || {}; } catch (e) {}
+  return f.since && Date.now() - f.since < 3600000 ? f : { since: Date.now(), count: 0 };
+}
+
+function countFail_() {
+  var lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    var f = fails_();
+    f.count++;
+    PropertiesService.getScriptProperties().setProperty('FAILS', JSON.stringify(f));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 合言葉はスクリプト プロパティの EDIT_KEY(変更できる)と VIEW_KEY(見るだけ)。長さは自由。空は無効。
 function role_(key) {
   var clean = function (s) { return String(s || '').normalize('NFKC').trim(); };
   var k = clean(key);
-  if (k.length < 10) return '';
+  if (!k) return '';   // 未設定の合言葉と空の入力が一致しないようにする
   var props = PropertiesService.getScriptProperties();
   if (k === clean(props.getProperty('EDIT_KEY'))) return 'edit';
   if (k === clean(props.getProperty('VIEW_KEY'))) return 'view';
+  countFail_();
   return '';
 }
 

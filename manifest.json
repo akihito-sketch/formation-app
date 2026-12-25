@@ -1,7 +1,7 @@
 {
   "id": "/formation-app/",
-  "name": "フォーメーション",
-  "short_name": "フォメ",
+  "name": "試合記録",
+  "short_name": "試合記録",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

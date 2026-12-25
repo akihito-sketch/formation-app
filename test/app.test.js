@@ -199,6 +199,7 @@ test('合言葉がないと、どの操作もデータを返さない', () => {
   const g = app();
   for (const key of ['', undefined, null, 'wrong-wrong', g.props.EDIT_KEY.slice(0, 11), {}, ['x']]) {
     for (const fn of Object.keys(g.API_)) {
+      delete g.props.FAILS;
       const r = g.post(key, fn, 'M1');
       assert.equal(r.ok, false);
       assert.equal(r.code, 'bad_key');
@@ -206,9 +207,26 @@ test('合言葉がないと、どの操作もデータを返さない', () => {
     }
   }
   g.props.EDIT_KEY = '';
-  g.props.VIEW_KEY = 'short';
+  delete g.props.VIEW_KEY;
+  delete g.props.FAILS;
   assert.equal(g.post('', 'apiLoad').code, 'bad_key');
-  assert.equal(g.post('short', 'apiLoad').code, 'bad_key');
+  assert.equal(g.post('　 ', 'apiLoad').code, 'bad_key');
+  g.props.EDIT_KEY = '7';
+  assert.equal(g.post('7', 'apiLoad').role, 'edit');
+});
+
+test('短い合言葉で入れ、まちがいが続くと正しい合言葉でも止まる', () => {
+  const g = app();
+  g.props.EDIT_KEY = 'abc123';
+  assert.equal(g.post('abc123', 'apiLoad').role, 'edit');
+  for (let i = 0; i < 10; i++) assert.equal(g.post('zzz' + (100 + i), 'apiLoad').code, 'bad_key');
+  for (const key of ['abc123', 'zzz999', g.props.VIEW_KEY]) {
+    const r = g.post(key, 'apiLoad');
+    assert.equal(r.code, 'locked');
+    assert.equal(r.value, undefined);
+  }
+  g.props.FAILS = JSON.stringify({ since: Date.now() - 3601000, count: 10 });
+  assert.equal(g.post('abc123', 'apiLoad').role, 'edit');
 });
 
 test('見るだけの合言葉では変更できない', () => {

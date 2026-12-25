@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#14613a">
 <meta name="robots" content="noindex,nofollow">
-<title>フォーメーション</title>
+<title>試合記録</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -75,14 +75,14 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </head>
 <body>
 <main>
-  <h1 id="appTitle">フォーメーション</h1>
+  <h1 id="appTitle">試合記録</h1>
   <div id="msg" role="status" hidden></div>
 
   <form id="login" hidden>
     <b>はじめに合言葉を入れてください</b>
     <p>この端末で1回入れれば、次からは要りません。合言葉はこの端末の中にだけ保存されます。</p>
     <label id="urlBox">窓口のURL<input id="apiUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
-    <label>合言葉<input id="key" type="password" autocomplete="current-password" required></label>
+    <label>合言葉<input id="key" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
     <button class="go">はじめる</button>
   </form>
 
@@ -214,7 +214,7 @@ function forget() {
   localStorage.removeItem(LS.cache);
   data = null; history = []; opened = false;
   $('view').hidden = true;
-  setAll({ title: 'フォーメーション', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
+  setAll({ title: '試合記録', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
   screen();
 }
 function screen() {
@@ -391,7 +391,7 @@ async function loadList() {
 }
 function setAll(d) {
   all = d;
-  $('appTitle').textContent = d.title;
+  $('appTitle').textContent = d.title;   // スプシの名前。ログインした人にだけ出る
   chosen.clear();
   const opts = d.matches.map(m => {
     const o = el('option', [m.date, m.title, m.opponent && 'vs ' + m.opponent].filter(Boolean).join(' ') || m.id);
