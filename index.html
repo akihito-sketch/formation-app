@@ -56,7 +56,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .shot { position:relative; display:grid; place-items:center; min-height:48px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; } .shot input { position:absolute; inset:0; opacity:0; cursor:pointer; } .shot:focus-within { outline:3px solid #2b7de9; }
 #scanNote { font-size:14px; white-space:pre-line; } #scanList section { margin-top:14px; } #scanList h3 { margin:0 0 6px; font-size:14px; } .ask { margin:8px 0; padding:8px; border-radius:10px; background:#fff3df; } .ask canvas { display:block; max-width:100%; height:38px; object-fit:contain; background:#fff; border-radius:6px; } #scanFoot { position:sticky; bottom:-16px; margin:12px -16px -16px; padding:12px 16px; background:#fff; border-top:1px solid var(--line); }
 #oldBox { margin-top:8px; }
-#qrGo { display:block; margin-top:28px; font-size:13px; } #logout { margin-top:8px !important; } #qrBox svg { display:block; width:min(100%,300px); height:auto; margin:8px auto; } .qrWarn { font-size:13px; } #login details p { margin:8px 0 0; }
+#wordGo,#qrGo { display:block; margin-top:8px; font-size:13px; } #app > #wordGo { margin-top:28px; } #logout { margin-top:8px !important; } #qrBox svg { display:block; width:min(100%,300px); height:auto; margin:8px auto; } .qrWarn { font-size:13px; } #byGoogle { margin:16px 0 0; } #login details p { margin:8px 0 0; }
 #yearMe { display:flex; align-items:center; gap:12px; width:100%; margin-top:8px; padding:10px 14px; border:0; border-radius:14px; background:linear-gradient(160deg,#dc3f80,#a81a56 70%); color:#fff; text-align:left; font-weight:800; } #yearMe > span:nth-child(2) { flex:1; min-width:0; } #yearMe small { display:block; font-size:12px; font-weight:500; color:#ffd9e7; } #yearMe > b { font-size:24px; } .pl.mine { border:2px solid #c4256a; }
 #kits { display:flex; gap:8px; align-items:center; padding:12px 16px 14px; font-size:13px; color:#ffd9e7; } #kits button { display:flex; align-items:center; gap:7px; padding:6px 13px; border:2px solid #ffffff26; border-radius:99px; background:transparent; color:#fff; font-size:14px; } #kits [aria-pressed=true] { border-color:#fff; } #kits i { width:16px; height:16px; border-radius:50%; border:1px solid #fff9; }
 .p.me { z-index:2; } .p.me .kit { stroke:#ffd83d; stroke-width:3; } .p.me span { background:#ffe45c; } .p.me svg { filter:drop-shadow(0 0 9px #ffd83d); }
@@ -100,7 +100,7 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #fSum dt { font-size:12px; color:#ffd9e7; } #fSum dd { margin:0; font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; } #fPos { font-size:13px; margin:8px 0 0; white-space:pre-line; color:#ffe9f1; } #fPos:empty { display:none; }
 .fm { position:relative; background:#fff; border:1px solid transparent; border-radius:14px; box-shadow:0 2px 10px #2b1a221c; padding:12px 12px 12px 78px; min-height:72px; margin-bottom:8px; } .fm p { margin:4px 0; font-size:14px; overflow-wrap:anywhere; white-space:pre-line; } .fm.off { background:#fefafc; } .day { position:absolute; left:12px; top:12px; width:54px; padding:6px 0; border-radius:10px; background:#c4256a; color:#fff; text-align:center; font-size:17px; line-height:1.15; font-weight:800; font-variant-numeric:tabular-nums; } .day small { display:block; font-size:11px; font-weight:500; color:#ffd9e7; } .fm b.vs { font-size:16px; }
 .fm .st { float:right; margin-left:8px; border-radius:99px; padding:1px 10px; font-size:13px; font-weight:700; background:#fbd9e6; } .fm.off .st { background:#efe6ea; font-weight:400; }
-.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #scanErr, #nameErr, #oldErr, #recErr { color:#7d1a10; margin:6px 0; }
+.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #wordErr, #scanErr, #nameErr, #oldErr, #recErr { color:#7d1a10; margin:6px 0; }
 #yearBar { background:#fff3d6; border-radius:8px; padding:8px 12px; margin:8px 0; } #mine { background:#e8f0ff; border-radius:8px; padding:8px 12px; font-size:14px; margin:8px 0; }
 ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </style>
@@ -116,11 +116,14 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   <div id="msg" role="status" hidden></div>
 
   <div id="login" hidden>
-    <b>Googleでログインしてください</b>
-    <p>スプシを共有されたGoogleアカウントの人だけが見られます。</p>
-    <a class="go" id="loginGo">Googleでログイン</a>
-    <details><summary>「ファイルを開くことができません」と出るとき</summary><p>パソコンなど、もう開けている自分の端末でこのアプリを開き、一番下の「自分の別の端末で開く」を押してください。出てきたQRコードをこの端末のカメラで読むと入れます。</p></details>
-    <details id="codeBox"><summary>ログインコードを貼る</summary>
+    <b>はじめに合言葉を入れてください</b>
+    <p>この端末で1回入れれば、次からは入力なしで開けます。</p>
+    <form id="wordForm"><label>合言葉<input id="word" type="password" autocomplete="current-password" autocapitalize="none"></label>
+      <button class="go" type="submit">入る</button></form>
+    <details id="byGoogle"><summary>合言葉を決めていない・忘れたとき</summary>
+      <p>スプシを共有されたGoogleアカウントでログインすると、合言葉を決め直せます。</p>
+      <a class="go" id="loginGo">Googleでログイン</a>
+      <p>「ファイルを開くことができません」と出るときは、もう開けている自分の端末の一番下にある「自分の別の端末で開く」のQRコードを、カメラで読んでください。</p>
       <label>ログインコード<input id="code" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
       <button id="codeGo">このコードで入る</button>
     </details>
@@ -209,6 +212,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     </details>
   </div>
 
+  <button id="wordGo" class="edit">合言葉を決める・変える</button>
   <button id="qrGo">自分の別の端末で開く(QRコード)</button>
   <button id="logout">この端末からログアウト</button>
   </div>
@@ -240,6 +244,14 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div id="scanList"></div>
     <p id="scanErr" role="alert"></p>
     <div class="row" id="scanFoot"><button type="button" id="scanCancel">やめる</button><button class="go" id="scanSave" type="submit">反映する</button></div>
+  </form></dialog>
+  <dialog id="wordSet"><form method="dialog" id="wordSetForm">
+    <h2>合言葉を決める・変える</h2>
+    <p>長さは自由です。この合言葉を知っている人は、見ることも変えることもできます。</p>
+    <label>新しい合言葉<input id="wordNew" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <p class="qrWarn">変えると、前の合言葉で入っている端末は、新しい合言葉の入れ直しになります。</p>
+    <p id="wordErr" role="alert"></p>
+    <div class="row"><button type="button" id="wordCancel">やめる</button><button class="go" type="submit">決める</button></div>
   </form></dialog>
   <dialog id="qr"><h2>自分の別の端末で開く</h2>
     <p>スマホのカメラで読むと、Googleのログインなしで開けます。</p>
@@ -360,6 +372,38 @@ $('codeGo').onclick = () => {
   localStorage.setItem(LS.pass, c);
   screen();
   work('確認中…', loadList);
+};
+// ---- 合言葉 ----
+const byWord = () => { try { return atob((localStorage.getItem(LS.pass) || '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/')).startsWith('word:'); } catch (e) { return false; } };
+$('wordForm').onsubmit = e => {
+  e.preventDefault();
+  const word = $('word').value;
+  if (!word.trim()) return;
+  work('確認中…', async () => {
+    let r;
+    try { r = JSON.parse(await (await fetch(DATA_URL, { method: 'POST', body: JSON.stringify({ fn: 'enter', word }) })).text()); }
+    catch (err) { throw new Error('つながりません。電波を確認して、もう一度試してください'); }
+    if (r.code === 'login') throw new Error('合言葉の準備がまだです。GASを貼り直してください');
+    if (!r.ok) throw new Error(r.error);
+    localStorage.setItem(LS.pass, r.pass);
+    $('word').value = '';
+    screen(); await loadList();
+  });
+};
+$('wordGo').onclick = () => {
+  if (byWord()) { say('合言葉を変えるときは、一度ログアウトし、「忘れたとき」からGoogleでログインしてください', true); return; }
+  $('wordErr').textContent = ''; $('wordNew').value = ''; $('wordSet').showModal();
+};
+$('wordCancel').onclick = () => $('wordSet').close();
+$('wordSetForm').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  busy = true; $('wordErr').textContent = '保存中…';
+  try {
+    await post({ fn: 'setWord', word: $('wordNew').value });
+    $('wordSet').close(); say('合言葉を決めました。ほかの端末では、この合言葉を入れると開けます');
+  } catch (err) { $('wordErr').textContent = err.message === '知らない操作です' ? '先にGASの貼り直しが必要です' : err.message; }
+  finally { busy = false; }
 };
 // 通行証をQRコードで自分の別の端末へ渡す。スマホでGoogleのログインが止まるときのため
 let qrTimer = 0;

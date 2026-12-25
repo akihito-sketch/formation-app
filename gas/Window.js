@@ -2,7 +2,7 @@
 //
 // 同じコードを2つデプロイする。
 //  1. ログイン用: 実行=アクセスしているユーザー → 開いた人のメールアドレスを確かめ、署名した通行証を渡す
-//  2. データ用  : 実行=自分、アクセス=全員     → 通行証の人がスプシの共有に入っているときだけ読み書きする
+//  2. データ用  : 実行=自分、アクセス=全員     → 合言葉が合った人か、スプシの共有に入っている人だけが読み書きできる
 // 名前の末尾が _ でない関数は外から呼べるので、doGet と doPost のほかに増やさない。
 
 var RETURN_ = 'https://akihito-sketch.github.io/formation-app/';
@@ -20,7 +20,7 @@ function doGet() {
   return HtmlService.createHtmlOutput(
     '<body style="font:16px/1.7 sans-serif;max-width:480px;margin:32px auto;padding:0 16px">' +
     '<p><b>' + esc_(email) + '</b> でログインします</p>' +
-    '<p><a target="_top" href="' + RETURN_ + '#t=' + pass + '" style="display:block;background:#14613a;color:#fff;text-align:center;padding:14px;border-radius:8px;text-decoration:none;font-weight:bold">アプリを開く</a></p>' +
+    '<p><a target="_top" href="' + RETURN_ + '#t=' + pass + '" style="display:block;background:#c4256a;color:#fff;text-align:center;padding:14px;border-radius:8px;text-decoration:none;font-weight:bold">アプリを開く</a></p>' +
     '<details><summary>ホーム画面のアプリに戻らないとき</summary><p>下の文字を全部コピーして、アプリの「ログインコード」に貼ってください。ほかの人には見せないでください。</p>' +
     '<textarea readonly rows="5" style="width:100%">' + pass + '</textarea></details></body>'
   ).setTitle('ログイン').addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -30,14 +30,17 @@ function doPost(e) {
   var out;
   try {
     var req = JSON.parse(e.postData.contents);
-    var email = verify_(req.t);
-    if (!email) out = { ok: false, code: 'login', error: 'ログインしてください' };
+    var email = req.fn === 'enter' ? '' : verify_(req.t);
+    if (req.fn === 'enter') out = enter_(req.word);
+    else if (!email) out = { ok: false, code: 'login', error: 'ログインしてください' };
     else {
       var book = book_();
       var role = roleOf_(book, email);
-      if (!role) out = { ok: false, code: 'login', error: email + ' には共有されていません。スプシの「共有」にこのアドレスを追加してもらってください' };
+      if (!role && isWord_(email)) out = { ok: false, code: 'login', error: '合言葉が変わりました。新しい合言葉を入れてください' };
+      else if (!role) out = { ok: false, code: 'login', error: email + ' には共有されていません。スプシの「共有」にこのアドレスを追加してもらってください' };
       else if (req.fn === 'load') out = read_(book, role);
       else if (req.fn === 'save') out = save_(book, role, req);
+      else if (req.fn === 'setWord') out = setWord_(role, email, req.word);
       else throw new Error('知らない操作です');
     }
   } catch (err) {
@@ -69,8 +72,8 @@ function mac_(body) {
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, secret_())).replace(/=+$/, '');
 }
 
-function sign_(email) {
-  var body = Utilities.base64EncodeWebSafe(email + '|' + (Date.now() + DAYS_ * 86400000)).replace(/=+$/, '');
+function sign_(email, until) {
+  var body = Utilities.base64EncodeWebSafe(email + '|' + (until || Date.now() + DAYS_ * 86400000)).replace(/=+$/, '');
   return body + '.' + mac_(body);
 }
 
@@ -83,6 +86,41 @@ function verify_(pass) {
   return Number(v[1]) > Date.now() ? v[0] : '';
 }
 
+// ---- 合言葉: 長さは自由。変えると、前の合言葉で入った端末はすべて入り直しになる ----
+function isWord_(who) { return who.indexOf('word:') === 0; }
+function wordMac_(word) {
+  // 全角と半角、大文字と小文字、前後の空白の違いでは外さない
+  return mac_('word|' + String(word || '').normalize('NFKC').trim().toLowerCase());
+}
+
+function setWord_(role, email, word) {
+  if (role !== 'edit' || isWord_(email)) throw new Error('合言葉は、Googleでログインした端末で変えてください');
+  if (!String(word || '').trim()) throw new Error('合言葉を入れてください');
+  PropertiesService.getScriptProperties().setProperty('WORD', wordMac_(word)).setProperty('WORD_ID', Utilities.getUuid()).deleteProperty('WORD_MISS');
+  return { ok: true };
+}
+
+// 短い合言葉でも総当たりされないよう、10回まちがえるごとに待ち時間を延ばす(10分から最長1日)。入れている端末には影響しない
+function enter_(word) {
+  var props = PropertiesService.getScriptProperties();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (!props.getProperty('WORD')) return { ok: false, error: '合言葉がまだ決まっていません。Googleでログインした端末で決めてください' };
+    var miss = (props.getProperty('WORD_MISS') || '0|0').split('|').map(Number);
+    if (miss[1] > Date.now()) return { ok: false, error: 'まちがいが続いたので止めています。' + Math.ceil((miss[1] - Date.now()) / 60000) + '分後にやり直してください' };
+    if (wordMac_(word) !== props.getProperty('WORD')) {
+      var n = miss[0] + 1;
+      props.setProperty('WORD_MISS', n + '|' + (n % 10 ? 0 : Date.now() + Math.min(1440, 10 * Math.pow(2, n / 10 - 1)) * 60000));
+      return { ok: false, error: '合言葉が違います' };
+    }
+    if (miss[0]) props.deleteProperty('WORD_MISS');
+    return { ok: true, pass: sign_('word:' + props.getProperty('WORD_ID'), 9999999999999) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // ---- スプシ ----
 function book_() {
   var v = (PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID') || '').trim();
@@ -93,6 +131,7 @@ function book_() {
 
 // 共有を外すと、次の操作から入れなくなる。「リンクを知っている全員」は数えない。
 function roleOf_(book, email) {
+  if (isWord_(email)) return email === 'word:' + PropertiesService.getScriptProperties().getProperty('WORD_ID') ? 'edit' : '';
   var has = function (users) { return users.some(function (u) { return clean_(u.getEmail()) === email; }); };
   var owner = book.getOwner();
   if ((owner && has([owner])) || has(book.getEditors())) return 'edit';

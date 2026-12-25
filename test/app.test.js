@@ -570,3 +570,32 @@ test('去年の名簿を入れると、去年の試合はその名前で出て�
   const next = g.call('apiNewYear', 2026);
   assert.deepEqual([next.year, Object.keys(next.past), next.focus.number, next.focus.matches.length], [2027, ['2025', '2026'], '58', 1]);
 });
+
+test('合言葉は長さ自由。合えば期限なしで入れ、変えると前の合言葉の端末は入れなくなる', () => {
+  const g = app(), owner = g.login('owner@example.com'), enter = w => g.post('', { fn: 'enter', word: w });
+  assert.match(enter('あ').error, /まだ決まっていません/);
+  assert.match(g.post(g.login('viewer@example.com'), { fn: 'setWord', word: 'x' }).error, /Googleでログイン/);
+  assert.match(g.post(owner, { fn: 'setWord', word: ' ' }).error, /入れてください/);
+  assert.equal(g.post(owner, { fn: 'setWord', word: 'A' }).ok, true);
+  assert.ok(!JSON.stringify(g.props).includes('"A"'));   // そのままの文字では残さない
+  const pass = enter(' ａ ').pass;
+  assert.equal(g.post(pass, { fn: 'load' }).role, 'edit');
+  assert.match(g.post(pass, { fn: 'setWord', word: 'B' }).error, /Googleでログイン/);
+  assert.equal(enter('b').ok, false);
+  g.post(owner, { fn: 'setWord', word: 'B' });
+  assert.equal(g.post(pass, { fn: 'load' }).code, 'login');
+  assert.equal(enter('A').ok, false);
+  assert.equal(enter('b').ok, true);
+});
+
+test('合言葉を続けてまちがえると、正しくてもしばらく入れない', () => {
+  const g = app(), owner = g.login('owner@example.com');
+  g.post(owner, { fn: 'setWord', word: '1' });
+  const pass = g.post('', { fn: 'enter', word: '1' }).pass;
+  for (let i = 0; i < 10; i++) assert.match(g.post('', { fn: 'enter', word: 'x' }).error, /違います/);
+  assert.match(g.post('', { fn: 'enter', word: '1' }).error, /10分後/);
+  assert.equal(g.post(pass, { fn: 'load' }).ok, true);   // もう入れている端末はそのまま
+  g.props.WORD_MISS = '10|1';
+  assert.equal(g.post('', { fn: 'enter', word: '1' }).ok, true);
+  assert.equal(g.props.WORD_MISS, undefined);
+});

@@ -42,7 +42,7 @@ module.exports = function load() {
   const page = t => ({ text: t, setMimeType() { return this; }, setTitle() { return this; }, addMetaTag() { return this; } });
   const gas = vm.createContext({
     SpreadsheetApp: { openById: () => book, flush() {} },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty(k, v) { props[k] = v; return this; }, deleteProperty(k) { delete props[k]; return this; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
     Session: { getActiveUser: () => user(gas.who.active), getEffectiveUser: () => user(gas.who.effective) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: page }, HtmlService: { createHtmlOutput: page },
