@@ -5,8 +5,9 @@ function historyPlace_(text) {
   var out = { played: !!t, started: false, full: false, status: '未記入' };
   if (!t) return out;
   out.status = '出場';   // 「3本目」などは、先発か途中かを決めつけない
-  if (/^後半途中交代/.test(t)) return out;   // 入ったのか下がったのか分からない
   if (/フル/.test(t)) { out.started = out.full = true; out.status = 'フル出場'; }
+  else if (/途中出場/.test(t)) out.status = '途中出場';
+  else if (/^(前半|後半)?の?途中で?交代/.test(t)) { out.started = true; out.status = '先発・途中交代'; }   // 途中交代は、先発して下がったこと
   else if (/^前半/.test(t)) { out.started = true; out.status = /後半|途中/.test(t) ? '先発・途中交代' : '先発'; }
   else if (/^後半|^\d{1,3}:\d{2}/.test(t)) out.status = '途中出場';
   return out;

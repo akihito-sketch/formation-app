@@ -447,7 +447,7 @@ test('スプシの行を貼り直すと、同じ試合は直り、二重にな�
   assert.deepEqual(g.call('apiImportHistory', later), { added: 2, updated: 2, same: 0, skipped: 0 });   // 25日は2件あり、どちらか決められない
   const ms = g.call('apiLoad').focus.matches;
   assert.deepEqual(ms.map(m => [m.date, m.title, m.status, m.grade]).sort(), [['2025-03-30', 'B高校', '先発', '1'], ['2026-12-12', 'C大学', 'フル出場', '2'], ['2026-12-19', 'TRM', '未記入', '2'],
-    ['2026-12-23', 'D高校(Cup)', '出場', '2'], ['2026-12-25', '', '出場', '2'], ['2026-12-25', 'E高校', '未記入', '2'], ['2026-12-25', 'F高校', '未記入', '2']].sort());
+    ['2026-12-23', 'D高校(Cup)', '先発・途中交代', '2'], ['2026-12-25', '', '出場', '2'], ['2026-12-25', 'E高校', '未記入', '2'], ['2026-12-25', 'F高校', '未記入', '2']].sort());
   assert.ok(!JSON.stringify(g.sheets['出場履歴'].v).includes('http'));
 });
 
@@ -466,4 +466,13 @@ test('試合を手で足し、消せる。相手は空でもよい', () => {
 
 test('画面のファイルを変えたら、版の印も変わっている', () => {
   assert.ok(fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8').includes("'" + require('../dev/stamp')() + "'"), 'npm run stamp を実行してください');
+});
+
+test('途中交代は先発して下がったこと、途中出場は途中から入ったこと', () => {
+  const g = app();
+  const f = t => { const p = g.historyPlace_(t); return [p.status, p.started, p.played]; };
+  for (const t of ['後半途中交代', '前半途中交代', '途中交代', '後半途中で交代', '前半～後半途中まで']) assert.deepEqual(f(t), ['先発・途中交代', true, true], t);
+  for (const t of ['途中出場', '後半途中出場', '前半途中出場', '後半', '後半途中から', '64:06～', '途中出場、途中交代']) assert.deepEqual(f(t), ['途中出場', false, true], t);
+  assert.deepEqual(f('3本目途中'), ['出場', false, true]);
+  assert.deepEqual(f('フル出場'), ['フル出場', true, true]);
 });
