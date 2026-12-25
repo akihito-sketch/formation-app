@@ -651,7 +651,7 @@ function roleText(m) {
 const vsText = m => [m.date, m.title || (m.old && '(相手未記入)'), m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
 
 const FILTERS = [
-  ['出ている試合(不明も含む)', m => m.played || m.status === '不明'], ['先発した試合', m => m.started], ['途中出場した試合', m => m.status === '途中出場'],
+  ['出ている試合だけ', m => m.played], ['先発した試合', m => m.started], ['途中出場した試合', m => m.status === '途中出場'],
   ['得点した試合', m => m.goals], ['すべての試合', () => true]
 ];
 $('fFilter').onchange = $('fGrade').onchange = () => drawFocus();

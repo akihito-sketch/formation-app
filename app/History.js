@@ -2,8 +2,9 @@
 
 function historyPlace_(text) {
   var t = String(text || '').normalize('NFKC').trim();
-  var out = { played: !!t, started: false, full: false, status: '不明' };
-  if (!t) return out;
+  // 載っている行はすべて出た試合。時間帯が空なのは、書いていないだけ
+  var out = { played: true, started: false, full: false, status: '不明' };
+  if (!t || t === '不明') return out;
   out.status = '出場';   // 「3本目」などは、先発か途中かを決めつけない
   if (/フル/.test(t)) { out.started = out.full = true; out.status = 'フル出場'; }
   else if (/途中出場/.test(t)) out.status = '途中出場';
@@ -19,7 +20,7 @@ function historyCount_(note, pattern) {
   return pattern.test(t) && !/\?/.test(t) ? 1 : 0;
 }
 
-// matches は同じ選手のアプリの試合。同じ試合が両方にあれば、詳しいアプリのほうだけを出す。
+// matches は同じ選手のアプリの試合。出た試合が両方にあれば、詳しいアプリのほうだけを出す。
 function readOld_(book, person, matches) {
   if (!person || !person.id || !book.getSheetByName(SHEETS_.old.name)) return [];
   return rows_(book, 'old').filter(function (r) { return r['選手ID'] === person.id; }).map(function (r) {
@@ -33,10 +34,10 @@ function readOld_(book, person, matches) {
     };
   }).filter(function (h) {
     return !matches.some(function (m) {
-      if (m.date !== h.date) return false;
+      if (m.date !== h.date || !m.played) return false;
       var a = nameKey_(m.opponent);
       var b = nameKey_(h.title);
-      return !h.played || (a && (b.indexOf(a) >= 0 || a.indexOf(b) >= 0));
+      return a && b && (b.indexOf(a) >= 0 || a.indexOf(b) >= 0);
     });
   });
 }

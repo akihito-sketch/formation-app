@@ -476,3 +476,12 @@ test('途中交代は先発して下がったこと、途中出場は途中か�
   assert.deepEqual(f('3本目途中'), ['出場', false, true]);
   assert.deepEqual(f('フル出場'), ['フル出場', true, true]);
 });
+
+test('載っている行はすべて出場に数える。同じ日のアプリの試合に隠れない', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  g.call('apiCreate', EXAMPLE, '2026-12-25');
+  g.call('apiImportHistory', '日付,相手,出場時間帯\n2026/12/25,,\n2026/12/25,別の相手,\n2026/12/19,TRM,不明\n');
+  const old = g.call('apiLoad').focus.matches.filter(m => m.old);
+  assert.deepEqual(old.map(m => [m.title, m.status, m.played, m.started]).sort(), [['', '不明', true, false], ['TRM', '不明', true, false], ['別の相手', '不明', true, false]].sort());
+});
