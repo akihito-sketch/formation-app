@@ -1,9 +1,7 @@
-// 窓口。画面(GitHub Pages)から合言葉つきのPOSTだけを受ける。
-// 「自分として実行・全員がアクセス」で公開するので、守りは合言葉だけになる。
-// - HtmlService で画面を返さないこと。返すと google.script.run で合言葉なしに関数を呼べてしまう
-// - setup 以外の関数名は末尾を _ にして、外から呼べないようにする
+// 入口。開いた人のGoogleアカウントの権限で動くので、スプシを共有した人だけが使える。
+// 画面から呼べるのは apiCall だけ。ほかの関数名は末尾を _ にする。
 
-// 値は「変更できる合言葉が要るか」
+// 値は「編集者だけの操作か」
 var API_ = {
   apiLoad: false, apiOpen: false,
   apiCreate: true, apiSwap: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
@@ -11,73 +9,36 @@ var API_ = {
 };
 
 function doGet() {
-  return ContentService.createTextOutput('窓口は動いています。画面はGitHubのリンクから開いてください。');
+  var title = '試合記録';
+  try { checkUser_(); title = book_().getName(); } catch (e) { console.warn(e.message); }
+  return HtmlService.createHtmlOutputFromFile('index').setTitle(title)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-function doPost(e) {
-  var out;
-  try {
-    var req = JSON.parse(e.postData.contents);
-    var locked = fails_().count >= MAX_FAILS_;
-    var role = locked ? '' : role_(req.key);
-    if (locked) {
-      out = { ok: false, code: 'locked', error: '合言葉のまちがいが続いたため止めています。1時間ほど待ってください' };
-    } else if (!role) {
-      Utilities.sleep(1500);
-      out = { ok: false, code: 'bad_key', error: '合言葉が違います' };
-    } else {
-      out = { ok: true, role: role, value: run_(req.fn, req.args || [], role) };
-    }
-  } catch (err) {
-    out = { ok: false, error: err.message };
-  }
-  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
-}
-
-function run_(fn, args, role) {
+function apiCall(fn, args) {
   if (!Object.prototype.hasOwnProperty.call(API_, fn)) throw new Error('知らない操作です');
-  if (API_[fn] && role !== 'edit') throw new Error('見るだけの合言葉では変更できません');
+  checkUser_();
+  var role = canEdit_(book_()) ? 'edit' : 'view';
+  if (API_[fn] && role !== 'edit') throw new Error('見るだけの人は変更できません');
   var table = {
     apiLoad: apiLoad_, apiOpen: apiOpen_, apiCreate: apiCreate_, apiSwap: apiSwap_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
     apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_
   };
-  if (fn === 'apiLoad') args = [role];   // 送られてきた値は使わない
-  return table[fn].apply(null, args);
+  return { role: role, value: table[fn].apply(null, fn === 'apiLoad' ? [role] : args || []) };
 }
 
-// 短い合言葉でも総当たりされないよう、1時間に10回まちがえたら、正しい合言葉も含めて止める。
-// すぐ解除したいときは、スクリプト プロパティの FAILS を消す。
-var MAX_FAILS_ = 10;
-
-function fails_() {
-  var f = {};
-  try { f = JSON.parse(PropertiesService.getScriptProperties().getProperty('FAILS')) || {}; } catch (e) {}
-  return f.since && Date.now() - f.since < 3600000 ? f : { since: Date.now(), count: 0 };
-}
-
-function countFail_() {
-  var lock = LockService.getScriptLock();
-  lock.tryLock(10000);
-  try {
-    var f = fails_();
-    f.count++;
-    PropertiesService.getScriptProperties().setProperty('FAILS', JSON.stringify(f));
-  } finally {
-    lock.releaseLock();
+// 「自分として実行」で公開すると、共有していない人にも管理者の権限で見えてしまう。
+// その設定では、開いた人と動かしている人が違うので、データを返さずに止める。
+function checkUser_() {
+  var active = Session.getActiveUser().getEmail();
+  if (!active || active !== Session.getEffectiveUser().getEmail()) {
+    throw new Error('公開の設定が違うため止めています。「次のユーザーとして実行」を「ウェブアプリケーションにアクセスしているユーザー」にしてください');
   }
 }
 
-// 合言葉はスクリプト プロパティの EDIT_KEY(変更できる)と VIEW_KEY(見るだけ)。長さは自由。空は無効。
-function role_(key) {
-  var clean = function (s) { return String(s || '').normalize('NFKC').trim(); };
-  var k = clean(key);
-  if (!k) return '';   // 未設定の合言葉と空の入力が一致しないようにする
-  var props = PropertiesService.getScriptProperties();
-  if (k === clean(props.getProperty('EDIT_KEY'))) return 'edit';
-  if (k === clean(props.getProperty('VIEW_KEY'))) return 'view';
-  countFail_();
-  return '';
+function canEdit_(book) {
+  try { return sheet_(book, 'players').getRange(1, 1).canEdit(); } catch (e) { return false; }
 }
 
 // 管理者がエディタから実行する。最初の1回と、データ用シートを差し替えたとき。
@@ -88,11 +49,9 @@ function setup() {
   var book = id ? book_() : SpreadsheetApp.create('予想フォーメーション データ');
   ensureSheets_(book);
   props.setProperty('SPREADSHEET_ID', book.getId());
-  ['EDIT_KEY', 'VIEW_KEY'].forEach(function (k) {
-    if (!props.getProperty(k)) props.setProperty(k, Utilities.getUuid().replace(/-/g, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1-'));
-  });
+  ['EDIT_KEY', 'VIEW_KEY', 'FAILS'].forEach(function (k) { props.deleteProperty(k); });   // 前の版の合言葉
+  checkUser_();
   console.log('データ用シート: ' + book.getUrl());
-  console.log('合言葉は「プロジェクトの設定」の「スクリプト プロパティ」にあります。EDIT_KEY=変更できる、VIEW_KEY=見るだけ');
 }
 
 function withLock_(fn) {

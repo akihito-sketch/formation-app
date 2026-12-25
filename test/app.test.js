@@ -195,63 +195,44 @@ test('タイトルはスプレッドシートの名前になる', () => {
   assert.equal(g.call('apiLoad').title, '新しい名前');
 });
 
-test('合言葉がないと、どの操作もデータを返さない', () => {
+test('共有していない人は、どの操作もできない', () => {
   const g = app();
-  for (const key of ['', undefined, null, 'wrong-wrong', g.props.EDIT_KEY.slice(0, 11), {}, ['x']]) {
-    for (const fn of Object.keys(g.API_)) {
-      delete g.props.FAILS;
-      const r = g.post(key, fn, 'M1');
-      assert.equal(r.ok, false);
-      assert.equal(r.code, 'bad_key');
-      assert.equal(r.value, undefined);
-    }
+  g.as('stranger@example.com');
+  for (const fn of Object.keys(g.API_)) assert.throws(() => g.request(fn, 'M1'), /開けません/);
+  assert.equal(g.doGet().title, '試合記録');
+});
+
+test('「自分として実行」で公開してしまっても、データを返さない', () => {
+  const g = app();
+  for (const active of ['', 'stranger@example.com']) {
+    g.user = { active, effective: 'owner@example.com' };
+    for (const fn of Object.keys(g.API_)) assert.throws(() => g.request(fn, 'M1'), /公開の設定が違う/);
+    assert.equal(g.doGet().title, '試合記録');
   }
-  g.props.EDIT_KEY = '';
-  delete g.props.VIEW_KEY;
-  delete g.props.FAILS;
-  assert.equal(g.post('', 'apiLoad').code, 'bad_key');
-  assert.equal(g.post('　 ', 'apiLoad').code, 'bad_key');
-  g.props.EDIT_KEY = '7';
-  assert.equal(g.post('7', 'apiLoad').role, 'edit');
 });
 
-test('短い合言葉で入れ、まちがいが続くと正しい合言葉でも止まる', () => {
+
+test('閲覧者は見るだけで、変更できない', () => {
   const g = app();
-  g.props.EDIT_KEY = 'abc123';
-  assert.equal(g.post('abc123', 'apiLoad').role, 'edit');
-  for (let i = 0; i < 10; i++) assert.equal(g.post('zzz' + (100 + i), 'apiLoad').code, 'bad_key');
-  for (const key of ['abc123', 'zzz999', g.props.VIEW_KEY]) {
-    const r = g.post(key, 'apiLoad');
-    assert.equal(r.code, 'locked');
-    assert.equal(r.value, undefined);
-  }
-  g.props.FAILS = JSON.stringify({ since: Date.now() - 3601000, count: 10 });
-  assert.equal(g.post('abc123', 'apiLoad').role, 'edit');
+  g.shared['viewer@example.com'] = 'view';
+  g.as('viewer@example.com');
+  assert.equal(g.request('apiLoad').role, 'view');
+  for (const fn of Object.keys(g.API_).filter(k => g.API_[k])) assert.throws(() => g.request(fn), /見るだけ/);
+  for (const fn of ['setup', 'constructor', 'book_', 'toString']) assert.throws(() => g.request(fn), /知らない操作/);
 });
 
-test('見るだけの合言葉では変更できない', () => {
-  const g = app();
-  assert.equal(g.post(g.props.VIEW_KEY, 'apiLoad').role, 'view');
-  for (const fn of Object.keys(g.API_).filter(k => g.API_[k])) assert.match(g.post(g.props.VIEW_KEY, fn).error, /見るだけ/);
-  for (const fn of ['setup', 'constructor', 'book_', 'toString']) assert.match(g.post(g.props.EDIT_KEY, fn).error, /知らない操作/);
-});
-
-test('setupは合言葉を作り、2回目は変えない', () => {
+test('setupは前の版の合言葉を消す', () => {
   const g = load();
+  Object.assign(g.props, { EDIT_KEY: 'a', VIEW_KEY: 'b', FAILS: '{}' });
   g.setup();
-  const { EDIT_KEY, VIEW_KEY } = g.props;
-  assert.match(EDIT_KEY, /^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/);
-  assert.notEqual(EDIT_KEY, VIEW_KEY);
-  g.setup();
-  assert.deepEqual([g.props.EDIT_KEY, g.props.VIEW_KEY], [EDIT_KEY, VIEW_KEY]);
+  assert.deepEqual(Object.keys(g.props), ['SPREADSHEET_ID']);
 });
 
-test('窓口は画面を返さず、外から呼べる関数を増やさない', () => {
+test('画面から呼べる関数を増やさない', () => {
   const src = fs.readdirSync(path.join(__dirname, '../gas')).filter(f => f.endsWith('.js'))
     .map(f => fs.readFileSync(path.join(__dirname, '../gas', f), 'utf8')).join('\n');
-  assert.ok(!/HtmlService\./.test(src));
   const open = [...src.matchAll(/^function (\w+)/gm)].map(m => m[1]).filter(n => !n.endsWith('_'));
-  assert.deepEqual(open.sort(), ['doGet', 'doPost', 'setup']);
+  assert.deepEqual(open.sort(), ['apiCall', 'doGet', 'setup']);
 });
 
 const focusOf = (g, n) => g.call('apiSetFocus', n).focus.matches[0];
@@ -285,15 +266,15 @@ test('個人の記録は上書きされ、行が増えない', () => {
   assert.throws(() => g.call('apiSaveRecord', 'Mない', '43', {}), /見つかりません/);
 });
 
-test('見るだけの合言葉には、注目選手の番号も記録も返さない', () => {
+test('閲覧者の画面には、注目選手の番号も記録も返さない', () => {
   const g = app();
   const id = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
   g.call('apiSetFocus', '43');
   g.call('apiSaveRecord', id, '43', { 良かったところ: 'ひみつのメモ' });
-  for (const args of [[], ['edit'], ['edit', 'edit']]) {
-    const r = g.post(g.props.VIEW_KEY, 'apiLoad', ...args);
-    assert.equal(r.value.focus, null);
+  g.shared['viewer@example.com'] = 'view';
+  g.as('viewer@example.com');
+  for (const r of [g.request('apiLoad'), g.request('apiLoad', 'edit'), g.request('apiOpen', id)]) {
+    assert.ok(!r.value.focus);
     assert.ok(!JSON.stringify(r).includes('ひみつ'));
   }
-  assert.ok(!JSON.stringify(g.post(g.props.VIEW_KEY, 'apiOpen', id)).includes('ひみつ'));
 });
