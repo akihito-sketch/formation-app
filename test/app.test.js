@@ -524,3 +524,25 @@ test('ユニフォームの色を試合ごとに残せる', () => {
   assert.equal(g.as('viewer@example.com', 'apiOpen', id).match.kit, 'ピンク');
   assert.throws(() => g.call('apiKit', id, '黒'), /ありません/);
 });
+
+test('写真から読んだグループ分けをまとめて反映し、履歴に残す', () => {
+  const g = app(), ps = g.call('apiLoad').players, by = n => ps.find(p => p.number === n), ref = p => ({ row: p.row, number: p.number, name: p.name });
+  const d = g.call('apiSetGroups', [{ ref: ref(by('58')), group: 'Blue', limited: true }, { ref: ref(by('48')), group: 'Yellow', limited: false }]);
+  const now = n => { const p = d.players.find(x => x.number === n); return [p.group, p.limited]; };
+  assert.deepEqual([now('58'), now('48'), now('80')], [['Blue', true], ['Yellow', false], ['Blue', false]]);
+  assert.equal(d.history.length, g.sheets['グループ履歴'].v.length - 1);
+  assert.deepEqual(d.history.filter(h => h.number === '58').length, 2);   // 登録したときと、今回
+  assert.throws(() => g.call('apiSetGroups', [{ ref: ref(by('80')), group: 'ない', limited: false }]), /ありません/);
+  assert.throws(() => g.call('apiSetGroups', [{ ref: { ...ref(by('80')), name: '別人' }, group: 'Blue' }]), /やり直して/);
+});
+
+test('写真の文字を名簿に照らし合わせ、怪しいものは確信しない', () => {
+  const g = load();
+  const ps = [['山田 花子', 'やまだ はなこ', '3'], ['山田 花江', 'やまだ はなえ', '2'], ['髙橋 澤', 'たかはし さわ', '1']].map(([name, kana, grade], i) => ({ row: i + 2, number: String(i + 1), name, kana, grade }));
+  const hit = c => plain(g.scanMatch_(c, ps)).map(h => [h.player && h.player.name, h.sure]);
+  assert.deepEqual(hit([{ text: '高 橋 沢', grade: '1' }, { text: '山田花子', grade: '3' }]), [['髙橋 澤', true], ['山田 花子', true]]);
+  assert.deepEqual(hit([{ text: '山田', grade: '' }])[0][1], false);
+  assert.deepEqual(hit([{ text: 'ーー', grade: '2' }]), [[null, false]]);
+  assert.equal(g.scanGroup_('ye11ow', [{ name: 'Blue' }, { name: 'Yellow' }]), 'Yellow');
+  assert.equal(g.scanGroup_('山田', [{ name: 'Blue' }]), '');
+});

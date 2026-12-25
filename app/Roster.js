@@ -86,6 +86,22 @@ function apiMoveGroup_(refs, group) {
   });
 }
 
+// 写真から読んだグループ分けを、確かめたあとにまとめて反映する。list は [{ref, group, limited}]
+function apiSetGroups_(list) {
+  if (!list || !list.length) throw new Error('変える選手がいません');
+  return withBook_(function (book) {
+    var sheet = sheet_(book, 'players');
+    var roster = rows_(book, 'players');
+    var moved = list.map(function (x) { checkGroup_(book, x.group); return findRef_(roster, x.ref); });
+    moved.forEach(function (row, i) {
+      setField_(sheet, row, 'グループ', list[i].group);
+      if ((row['限定参加'] !== '') !== !!list[i].limited) setField_(sheet, row, '限定参加', list[i].limited ? '○' : '');
+    });
+    logGroups_(book, moved);
+    return load_(book, 'edit');
+  });
+}
+
 function checkGroup_(book, group) {
   if (group && !readGroups_(book).some(function (g) { return g.name === group; })) {
     throw new Error('「' + group + '」はグループのシートにありません');

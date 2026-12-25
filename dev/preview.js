@@ -3,9 +3,9 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), port = process.env.PORT || 8787;
 const g = require('./fake-gas')();
 g.setup();
-g.call('apiImportCsv', fs.readFileSync(path.join(__dirname, 'players.sample.csv'), 'utf8'));
+g.call('apiImportCsv', fs.readFileSync(process.env.ROSTER || path.join(__dirname, 'players.sample.csv'), 'utf8'));
 if (process.env.SEED) { g.gas.SEED_ = JSON.parse(fs.readFileSync(process.env.SEED, 'utf8')); }
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', json: 'application/json', png: 'image/png' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', json: 'application/json', png: 'image/png', gz: 'application/octet-stream' };
 if (process.env.BIG) g.gas.SpreadsheetApp.openById().insertSheet('関係ないタブ').v = Array.from({ length: 900 }, () => ['x'.repeat(8000)]);
 http.createServer((req, res) => {
   const [url, q] = req.url.split('?');
@@ -20,7 +20,7 @@ http.createServer((req, res) => {
     return res.end(`<script>location.replace('/#t=${t}')</script>`);
   }
   const file = url === '/' ? '/index.html' : url;
-  if (!/^\/(app\/\w+\.js|index\.html|sw\.js|manifest\.json|[\w-]+\.png)$/.test(file) || !fs.existsSync(root + file)) { res.statusCode = 404; return res.end(); }
+  if (!/^\/(app\/\w+\.js|index\.html|sw\.js|manifest\.json|scan\/[\w.-]+|[\w-]+\.png)$/.test(file) || !fs.existsSync(root + file)) { res.statusCode = 404; return res.end(); }
   res.setHeader('content-type', TYPES[file.split('.').pop()]);
   let data = fs.readFileSync(root + file);
   if (file === '/index.html') {
