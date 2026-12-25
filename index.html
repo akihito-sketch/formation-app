@@ -222,8 +222,8 @@ let data = null, stage = 'first', picked = null, history = [], busy = false;
 let all = { players: [], groups: [], slots: [], matches: [], history: [], focus: null }, focusStale = false, histMax = 50, chosen = new Set(), editing = null, stale = false;
 
 // 窓口(GAS)のURL。共有されていない人が開いても、データは返らない。
-const LOGIN_URL = '';
-const DATA_URL = '';
+const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbxsA9fPMej373jaOFQ-rKiRWOiX4Z8t-dvDu2ZY0sY8P6VLHcFfBt-BWjWLE_6cwSa2Jw/exec';
+const DATA_URL = 'https://script.google.com/macros/s/AKfycbwk431T7iO11GH8uxZVFGTJ5TYZdFXvMvbcBly1LHCvNQLhbRolmDahPrblG5hGHl-oig/exec';
 const LS = { pass: 'fmt_pass', cache: 'fmt_cache' };
 let role = 'view', opened = false, snap = null;
 
