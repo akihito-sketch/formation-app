@@ -630,3 +630,12 @@ test('出場時間を連絡の時刻から計算する', () => {
   assert.deepEqual(calc(end.replace('12:16', '12:06 連絡者 in 27\nout 58\n12:16'), '58')[1][0], 19);   // 前半の交代
   assert.deepEqual(calc(EXAMPLE.replace(/12:16.*\n/, ''), '43'), [null, null]);   // 時刻が足りない
 });
+
+test('続けた入れ替えをまとめて保存しても、1回ずつと同じになる', () => {
+  const mk = () => { const g = app(); return [g, g.call('apiCreate', EXAMPLE, '2026-12-25').match.id]; };
+  const [g, a] = mk(), [h, b] = mk();
+  const list = [['first', { slotId: 'LWG', number: '43' }, { slotId: 'CF', number: '96' }, null], ['first', { slotId: 'LWG', number: '96' }, { slotId: '', number: '27' }, null]];
+  const one = list.map(x => g.call('apiSwap', a, ...x)).pop(), all = h.call('apiSwaps', b, list);
+  assert.deepEqual(plain([all.stages, all.undo]), plain([one.stages, one.undo]));
+  assert.throws(() => h.call('apiSwaps', b, list), /ほかの人/);
+});

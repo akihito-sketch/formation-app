@@ -32,6 +32,8 @@ button:focus-visible { outline:3px solid #2b7de9; outline-offset:1px; }
 details { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:10px; }
 summary { cursor:pointer; font-weight:700; min-height:28px; }
 #msg { position:sticky; top:0; z-index:5; padding:10px 12px; border-radius:8px; margin-bottom:10px; background:#fde3ec; }
+#msg.wait::before, #tip.wait::before { content:''; display:inline-block; width:14px; height:14px; margin-right:9px; vertical-align:-2px; border:2.5px solid #c4256a; border-right-color:transparent; border-radius:50%; animation:spin .8s linear infinite; } @keyframes spin { to { transform:rotate(1turn); } }
+#tip { position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:9; width:max-content; max-width:calc(100vw - 32px); padding:11px 18px; border-radius:99px; background:#2b1a22; color:#fff; font-weight:700; font-size:15px; box-shadow:0 4px 16px #0006; pointer-events:none; } #tip.wait::before { border-color:#ff8dbb; border-right-color:transparent; } #tip.err { background:#7d1a10; border-radius:14px; }
 #msg.err { background:#fbe3e0; color:#7d1a10; }
 #warn { background:#fff3df; color:var(--warn); border-radius:8px; padding:8px 12px 8px 30px; margin:8px 0; font-size:14px; }
 .tabs { display:flex; gap:6px; margin:10px 0; } .tabs button { flex:1; padding:8px 4px; }
@@ -114,6 +116,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </div></header>
 <main>
   <div id="msg" role="status" hidden></div>
+  <div id="tip" role="status" hidden></div>
 
   <div id="login" hidden>
     <b>はじめに合言葉を入れてください</b>
@@ -170,7 +173,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <ul id="warn"></ul>
     <p id="mine" class="edit" hidden></p>
     <div class="bar"><span><i class="key"></i> 推測で置いた選手</span><span><button id="reload">最新にする</button> <button id="undo" class="edit">元に戻す</button></span></div>
-    <div class="bar edit"><span>2人を順にタップすると入れ替わり、全員に共有されます</span><button id="rename">試合名を直す</button></div>
+    <div class="bar edit"><span>2人を順にタップすると入れ替わります。続けて何人でも入れ替えられます</span><button id="rename">試合名を直す</button></div>
     <h2>交代</h2><ul id="subs" class="ev"></ul>
     <h2>得点</h2><ul id="goals" class="ev"></ul>
     <h2>控え</h2><div id="bench"></div>
@@ -315,11 +318,12 @@ const DATA_URL = 'https://script.google.com/macros/s/AKfycbwk431T7iO11GH8uxZVFGT
 const LS = { pass: 'fmt_pass', cache: 'fmt_snap' };
 let role = 'view', opened = false, snap = null, sent = 0, taken = 0;
 
+let queue = [], saving = null;   // 保存を待っている入れ替えと、その保存
 async function post(body) {
   const n = ++sent;
   let r;
   try {
-    const res = await fetch(DATA_URL, { method: 'POST', body: JSON.stringify({ t: localStorage.getItem(LS.pass), ...body }) });
+    const res = await fetch(DATA_URL, { method: 'POST', body: JSON.stringify({ t: localStorage.getItem(LS.pass), ...body }), keepalive: body.fn === 'save' && JSON.stringify(body).length < 15000 });   // 保存の途中で画面を閉じても、送り切る
     r = JSON.parse(await res.text());
   } catch (e) {
     throw new Error(navigator.onLine ? '窓口(GAS)につながりません。続くときは窓口のデプロイを確認してください' : '電波を確認して、もう一度試してください');
@@ -341,6 +345,10 @@ function take(r) {
 }
 // 手元の写しの上で操作し、変更があれば窓口に送る。先に変えた人がいれば、最新の写しでやり直す
 async function call(fn, ...args) {
+  while (saving) await saving;   // 入れ替えの保存が残っていれば、先に済ませる
+  return callNow(fn, ...args);
+}
+async function callNow(fn, ...args) {
   if (!snap) await post({ fn: 'load' });
   for (let i = 0; i < 3; i++) {
     const { value, ops } = run_(snap, role, fn, args);
@@ -349,6 +357,7 @@ async function call(fn, ...args) {
   throw new Error('ほかの人が続けて変えています。少し待ってやり直してください');
 }
 async function fresh(fn, ...args) {
+  while (saving) await saving;
   await post({ fn: 'load' });
   return call(fn, ...args);
 }
@@ -356,7 +365,7 @@ async function fresh(fn, ...args) {
 function forget() {
   localStorage.removeItem(LS.pass);
   localStorage.removeItem(LS.cache);
-  data = null; history = []; opened = false; snap = null;
+  data = null; history = []; opened = false; snap = null; queue = []; tip('');
   $('view').hidden = true;
   setAll({ title: '試合記録', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
   screen();
@@ -430,15 +439,16 @@ $('logout').onclick = () => { if (confirm('この端末からログアウトし�
 
 function say(text, err) {
   $('msg').textContent = text || '';
-  $('msg').className = err ? 'err' : '';
+  $('msg').className = err ? 'err' : busy && /中…/.test(text || '') ? 'wait' : '';
   $('msg').hidden = !text;
 }
 async function work(label, fn) {
   if (busy) return;
   busy = true; say(label);
-  try { say(await fn() || ''); }
-  catch (e) { say(e.message || String(e), true); }
-  finally { busy = false; }
+  let end = '', err = false;
+  try { end = await fn() || ''; }
+  catch (e) { end = e.message || String(e); err = true; }
+  busy = false; say(end, err);
 }
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -480,7 +490,7 @@ function detail(on) {
   if (on !== was) scrollTo(0, on ? 0 : listAt);   // 開いたら上から、戻ったら見ていた試合から
   if (!on && focusStale) work('読み込み中…', redraw);
 }
-$('back').onclick = () => { if (!busy) { say(''); detail(false); } };
+$('back').onclick = () => { if (!busy) { say(''); unpick(); detail(false); } };
 let newOld = null, dayWas = '';   // newOld は、図を付ける先の試合
 function newBox(on, old) {
   if (newOld) $('date').value = dayWas;
@@ -556,7 +566,7 @@ function draw() {
     const b = el('button', STAGES[k]);
     b.disabled = !data.stages[k];
     b.setAttribute('aria-pressed', k === stage);
-    b.onclick = () => { stage = k; picked = null; draw(); };
+    b.onclick = () => { stage = k; unpick(); draw(); };
     return b;
   }));
 
@@ -598,34 +608,60 @@ function draw() {
   $('undo').disabled = !history.length;
 }
 
+// 図の下に浮かべる短い知らせ。どこまで進んだかが、画面のどこを見ていても分かるようにする
+let tipTimer = 0;
+function tip(text, cls, ms) {
+  clearTimeout(tipTimer);
+  $('tip').textContent = text; $('tip').className = cls || ''; $('tip').hidden = !text;
+  if (ms) tipTimer = setTimeout(() => { $('tip').hidden = true; }, ms);
+}
+function unpick() { picked = null; tip(saving ? '保存中…' : '', saving ? 'wait' : ''); }
 function tap(p) {
   if (busy || role !== 'edit') return;
-  if (!picked) { picked = p; return draw(); }
+  const pick = () => { picked = p; tip((p.number ? full(p.number) : '空き') + ' ⇄ 相手をタップ'); draw(); };
+  if (!picked) return pick();
   const a = picked;
   picked = null;
-  if (a.slotId === p.slotId && a.number === p.number) return draw();
-  if ((!a.slotId && !p.slotId) || (!a.number && !p.number)) { picked = p; return draw(); }
-  const at = stage;
+  if (a.slotId === p.slotId && a.number === p.number) { unpick(); return draw(); }
+  if ((!a.slotId && !p.slotId) || (!a.number && !p.number)) return pick();
   // 元に戻すときの指定。入れ替え後は、それぞれの場所に相手がいる
-  const back = [{ slotId: a.slotId, number: p.number }, { slotId: p.slotId, number: a.number }];
+  const back = [{ slotId: a.slotId, number: p.number }, { slotId: p.slotId, number: a.number }], at = stage;
   swap(at, a, p, null, r => history.push({ stage: at, back, undo: r.undo }));
 }
+// 入れ替えは手元ですぐ見せ、保存は裏で順に送る。保存中もそのまま次の入れ替えができる
 function swap(at, a, b, restore, done) {
-  const id = data.match.id;
-  return work('保存中…', async () => {
-    try {
-      const r = await call('apiSwap', id, at, a, b, restore);
-      done(r);
-      focusStale = true;
-      show(r, true);
-      return '保存しました';
-    } catch (e) {
-      history = [];
-      show(await fresh('apiOpen', id), true);
-      throw e;
-    }
-  });
+  const next = [...queue, [at, a, b, restore]];
+  let r;
+  try { r = run_(snap, role, 'apiSwaps', [data.match.id, next]).value; }
+  catch (e) { tip(e.message, 'err', 6000); return draw(); }
+  queue = next;
+  done(r);
+  focusStale = true;
+  show(r, true);
+  tip('保存中…', 'wait');
+  if (!saving) saving = saveSwaps(data.match.id).finally(() => { saving = null; });
 }
+async function saveSwaps(id) {
+  const seen = () => data && data.match.id === id && !$('view').hidden;
+  try {
+    while (queue.length) {
+      const n = queue.length;
+      await callNow('apiSwaps', id, queue.slice(0, n));
+      queue = queue.slice(n);
+    }
+    // ほかの人の変更も届いていれば、図に出す
+    const now = snap && run_(snap, role, 'apiOpen', [id]).value;
+    if (now && seen() && JSON.stringify(now.stages) !== JSON.stringify(data.stages)) show(now, true);
+    if (!picked) tip('✓ 保存しました', '', 1800);
+  } catch (e) {
+    queue = []; history = [];
+    try { await post({ fn: 'load' }); } catch (x) { /* つながらなければ、最後に保存できた配置に戻す */ }
+    if (snap && seen()) show(run_(snap, role, 'apiOpen', [id]).value, true);
+    if (snap) tip('保存できなかったので、配置を戻しました。' + e.message, 'err', 9000);
+    else say(e.message, true);
+  }
+}
+window.addEventListener('beforeunload', e => { if (saving) e.preventDefault(); });
 $('undo').onclick = () => {
   const h = history[history.length - 1];
   if (!h || busy) return;
@@ -726,7 +762,7 @@ async function refresh() {
     await post({ fn: 'load' });
     if (role === 'edit') await call('apiInit');   // 新しい版で増えた列を足す
     if (snap.rev === before) return;
-    if (busy || chosen.size || document.querySelector('dialog[open]')) { focusStale = true; return; }
+    if (busy || saving || picked || chosen.size || document.querySelector('dialog[open]')) { focusStale = true; return; }
     await redraw();
     if (data && !$('view').hidden) show(await call('apiOpen', data.match.id), true);
   } catch (e) { if (!busy) say(e.message, true); }
@@ -1303,7 +1339,7 @@ function go(page) {
   document.body.classList.toggle('wide', page === 'groups');
   if (page === 'match') detail(false);
 }
-for (const b of $('nav').children) b.onclick = () => { if (!busy) { say(''); go(b.dataset.page); } };
+for (const b of $('nav').children) b.onclick = () => { if (!busy) { say(''); unpick(); go(b.dataset.page); } };
 for (const b of document.querySelectorAll('.fresh')) b.onclick = () => work('読み込み中…', async () => { await loadList(); return '最新の名簿です'; });
 go('match');
 const now = new Date();
@@ -1328,7 +1364,7 @@ if ('serviceWorker' in navigator) {
   // 新しい版が届いたら、入力の途中でなければ開き直す
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (had && !busy && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('textarea')].some(t => t.value)) location.reload();
+    if (had && !busy && !saving && !picked && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('textarea')].some(t => t.value)) location.reload();
   });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

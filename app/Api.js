@@ -3,13 +3,13 @@
 // 値は「編集者だけの操作か」
 var API_ = {
   apiLoad: false, apiOpen: false,
-  apiInit: true, apiCreate: true, apiSwap: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
+  apiInit: true, apiCreate: true, apiSwap: true, apiSwaps: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
   apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true, apiRename: true, apiKit: true, apiSetGroups: true
 };
 
 function apiTable_() {
   return {
-    apiLoad: apiLoad_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_,
+    apiLoad: apiLoad_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_, apiSwaps: apiSwaps_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
     apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_,
     apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_, apiRename: apiRename_, apiKit: apiKit_, apiSetGroups: apiSetGroups_
@@ -245,6 +245,13 @@ function apiSwap_(matchId, stage, a, b, restore) {
     v.undo = undo;
     return v;
   });
+}
+
+// 続けて行った入れ替えを順に行う。1回の保存にまとめるために使う。list は [区分, a, b, restore] の並び
+function apiSwaps_(matchId, list) {
+  var v;
+  list.forEach(function (x) { v = apiSwap_(matchId, x[0], x[1], x[2], x[3]); });
+  return v;
 }
 
 function conflict_() {
