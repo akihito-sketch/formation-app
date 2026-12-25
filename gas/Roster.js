@@ -49,7 +49,7 @@ function absorb_(sheet, target, numberOnly) {
   });
 }
 
-function apiSavePlayer(ref, input) {
+function apiSavePlayer_(ref, input) {
   var v = {};
   EDITABLE_.forEach(function (h) { v[h] = String((input && input[h]) || '').trim().slice(0, 50); });
   if (v['背番号'] && !num_(v['背番号'])) throw new Error('背番号は3桁までの数字で入れてください');
@@ -74,7 +74,7 @@ function apiSavePlayer(ref, input) {
   });
 }
 
-function apiMoveGroup(refs, group) {
+function apiMoveGroup_(refs, group) {
   if (!refs || !refs.length) throw new Error('選手を選んでください');
   return withLock_(function (book) {
     checkGroup_(book, group);
@@ -100,7 +100,7 @@ function appendPlayers_(sheet, players) {
 }
 
 // 背番号、なければ名前が同じ選手を更新する。CSVで空欄の項目と保存ポジションは今の値を残す。
-function apiImportCsv(text) {
+function apiImportCsv_(text) {
   var rows = parseCsv_(text);
   var head = (rows.shift() || []).map(function (h) { return h.trim(); });
   if (head.indexOf('背番号') < 0 && head.indexOf('名前') < 0) throw new Error('1行目に「背番号」か「名前」の見出しが必要です');

@@ -1,12 +1,54 @@
-// 入口。末尾が _ の関数は画面から呼べない。
+// 窓口。画面(GitHub Pages)から合言葉つきのPOSTだけを受ける。
+// 「自分として実行・全員がアクセス」で公開するので、守りは合言葉だけになる。
+// - HtmlService で画面を返さないこと。返すと google.script.run で合言葉なしに関数を呼べてしまう
+// - setup 以外の関数名は末尾を _ にして、外から呼べないようにする
+
+// 値は「変更できる合言葉が要るか」
+var API_ = {
+  apiLoad: false, apiOpen: false,
+  apiCreate: true, apiSwap: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true
+};
 
 function doGet() {
-  // タイトルはスプレッドシートの名前。開けない人には名前を出さない
-  var title = 'フォーメーション';
-  try { title = book_().getName(); } catch (e) { console.warn(e.message); }
-  return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle(title)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return ContentService.createTextOutput('窓口は動いています。画面はGitHubのリンクから開いてください。');
+}
+
+function doPost(e) {
+  var out;
+  try {
+    var req = JSON.parse(e.postData.contents);
+    var role = role_(req.key);
+    if (!role) {
+      Utilities.sleep(1500);
+      out = { ok: false, code: 'bad_key', error: '合言葉が違います' };
+    } else {
+      out = { ok: true, role: role, value: run_(req.fn, req.args || [], role) };
+    }
+  } catch (err) {
+    out = { ok: false, error: err.message };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function run_(fn, args, role) {
+  if (!Object.prototype.hasOwnProperty.call(API_, fn)) throw new Error('知らない操作です');
+  if (API_[fn] && role !== 'edit') throw new Error('見るだけの合言葉では変更できません');
+  var table = {
+    apiLoad: apiLoad_, apiOpen: apiOpen_, apiCreate: apiCreate_, apiSwap: apiSwap_,
+    apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_
+  };
+  return table[fn].apply(null, args);
+}
+
+// 合言葉はスクリプト プロパティの EDIT_KEY(変更できる)と VIEW_KEY(見るだけ)。10文字未満は無効。
+function role_(key) {
+  var clean = function (s) { return String(s || '').normalize('NFKC').trim(); };
+  var k = clean(key);
+  if (k.length < 10) return '';
+  var props = PropertiesService.getScriptProperties();
+  if (k === clean(props.getProperty('EDIT_KEY'))) return 'edit';
+  if (k === clean(props.getProperty('VIEW_KEY'))) return 'view';
+  return '';
 }
 
 // 管理者がエディタから実行する。最初の1回と、データ用シートを差し替えたとき。
@@ -17,7 +59,11 @@ function setup() {
   var book = id ? book_() : SpreadsheetApp.create('予想フォーメーション データ');
   ensureSheets_(book);
   props.setProperty('SPREADSHEET_ID', book.getId());
+  ['EDIT_KEY', 'VIEW_KEY'].forEach(function (k) {
+    if (!props.getProperty(k)) props.setProperty(k, Utilities.getUuid().replace(/-/g, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1-'));
+  });
   console.log('データ用シート: ' + book.getUrl());
+  console.log('合言葉は「プロジェクトの設定」の「スクリプト プロパティ」にあります。EDIT_KEY=変更できる、VIEW_KEY=見るだけ');
 }
 
 function withLock_(fn) {
@@ -41,7 +87,7 @@ function publicPlayers_(players) {
   });
 }
 
-function apiLoad() {
+function apiLoad_() {
   return load_(book_());
 }
 
@@ -58,7 +104,7 @@ function load_(book) {
   };
 }
 
-function apiOpen(matchId) {
+function apiOpen_(matchId) {
   return view_(book_(), matchId);
 }
 
@@ -89,7 +135,7 @@ function view_(book, matchId) {
   };
 }
 
-function apiCreate(text, date) {
+function apiCreate_(text, date) {
   text = String(text || '').trim();
   if (!text) throw new Error('文面を貼り付けてください');
   if (text.length > 20000) throw new Error('文面が長すぎます');
@@ -122,7 +168,7 @@ function apiCreate(text, date) {
 
 // a, b は {slotId, number}。控えは slotId が空、空き枠は number が空。
 // restore は「元に戻す」用: {saved: {背番号: 保存ポジション}, guessed: {背番号: 真偽}}
-function apiSwap(matchId, stage, a, b, restore) {
+function apiSwap_(matchId, stage, a, b, restore) {
   if (!STAGE_NAMES_[stage]) throw new Error('区分が正しくありません');
   if (!a.slotId && !b.slotId) throw new Error('控えどうしは入れ替えられません');
 

@@ -2,7 +2,13 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<base target="_top">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14613a">
+<meta name="robots" content="noindex,nofollow">
+<title>フォーメーション</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root { --ink:#17261d; --sub:#5a6b61; --line:#d5ddd7; --bg:#f3f6f4; --go:#14613a; --warn:#8a4b00; }
 * { box-sizing:border-box; }
@@ -54,20 +60,32 @@ dialog { border:0; border-radius:12px; width:min(94vw,460px); padding:16px; colo
 dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; min-height:44px; } .check input { width:22px; height:22px; }
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
+#login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
+#logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
 ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <main>
   <h1 id="appTitle">フォーメーション</h1>
+  <div id="msg" role="status" hidden></div>
+
+  <form id="login" hidden>
+    <b>はじめに合言葉を入れてください</b>
+    <p>この端末で1回入れれば、次からは要りません。合言葉はこの端末の中にだけ保存されます。</p>
+    <label id="urlBox">窓口のURL<input id="apiUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>合言葉<input id="key" type="password" autocomplete="current-password" required></label>
+    <button class="go">はじめる</button>
+  </form>
+
+  <div id="app" hidden>
   <nav class="tabs" id="nav" aria-label="画面">
     <button data-page="match">試合</button><button data-page="players">選手名簿</button><button data-page="groups">グループ分け</button>
   </nav>
-  <div id="msg" role="status" hidden></div>
 
   <div id="match">
 
-  <details id="newBox" open>
+  <details id="newBox" class="edit" open>
     <summary>文面から作る</summary>
     <label for="date">試合日</label><input id="date" type="date">
     <label for="text">LINEの文面</label><textarea id="text" placeholder="ここに貼り付け"></textarea>
@@ -84,8 +102,8 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <ul id="warn"></ul>
     <div class="tabs" id="tabs"></div>
     <div id="pitch"></div>
-    <div class="bar"><span><i class="key"></i> 推測で置いた選手</span><span><button id="reload">最新にする</button> <button id="undo">元に戻す</button></span></div>
-    <div class="bar">2人を順にタップすると入れ替わり、全員に共有されます</div>
+    <div class="bar"><span><i class="key"></i> 推測で置いた選手</span><span><button id="reload">最新にする</button> <button id="undo" class="edit">元に戻す</button></span></div>
+    <div class="bar edit">2人を順にタップすると入れ替わり、全員に共有されます</div>
     <h2>交代</h2><ul id="subs"></ul>
     <h2>得点</h2><ul id="goals"></ul>
     <h2>控え</h2><div id="bench"></div>
@@ -94,9 +112,9 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 
   <div id="players" hidden>
     <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="グループで絞る"></select></div>
-    <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add">選手を追加</button></span></div>
+    <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add" class="edit">選手を追加</button></span></div>
     <div id="plist"></div>
-  <details id="csvBox">
+  <details id="csvBox" class="edit">
     <summary>名簿をCSVで取り込む</summary>
     <label for="csv">見出し: 背番号, 名前, ふりがな, 学年, 区分, グループ, 限定参加, 基本ポジション</label>
     <input id="csv" type="file" accept=".csv,text/csv">
@@ -105,7 +123,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   </div>
 
   <div id="groups" hidden>
-    <div class="bar"><span>選手をタップして選び、下のグループを押すと移ります(複数可)</span><button class="fresh">最新にする</button></div>
+    <div class="bar"><span><span class="edit">選手をタップして選び、下のグループを押すと移ります(複数可)</span></span><button class="fresh">最新にする</button></div>
     <div id="board"></div>
     <div class="bar"><span><i class="key lim"></i> 限定参加</span></div>
     <div id="move" hidden><div id="moveText"></div><div id="moveTo"></div></div>
@@ -114,6 +132,9 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
       <ul id="hist"></ul>
       <button id="histMore" hidden>もっと見る</button>
     </details>
+  </div>
+
+  <button id="logout">この端末から合言葉を消す</button>
   </div>
 
   <dialog id="edit"><form method="dialog" id="form">
@@ -128,7 +149,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label class="check"><input name="限定参加" type="checkbox"> 限定参加</label>
     <div id="editHist" hidden><b>グループの履歴</b><ul></ul></div>
     <p id="editErr" role="alert"></p>
-    <div class="row"><button type="button" id="cancel">やめる</button><button class="go" id="save" type="submit">保存</button></div>
+    <div class="row"><button type="button" id="cancel">やめる</button><button class="go edit" id="save" type="submit">保存</button></div>
   </form></dialog>
 </main>
 <script>
@@ -137,8 +158,58 @@ const STAGES = { first: '前半', second: '後半', after: '交代後' };
 let data = null, stage = 'first', picked = null, history = [], busy = false;
 let all = { players: [], groups: [], slots: [], matches: [], history: [] }, histMax = 50, chosen = new Set(), editing = null, stale = false;
 
-const call = (fn, ...args) => new Promise((ok, ng) =>
-  google.script.run.withSuccessHandler(ok).withFailureHandler(ng)[fn](...args));
+// 窓口(GAS)のURL。合言葉がないとデータは返らない。合言葉はここに書かない。
+const API_URL = '';
+const LS = { key: 'fmt_key', url: 'fmt_url', cache: 'fmt_cache' };
+const apiUrl = () => API_URL || localStorage.getItem(LS.url) || '';
+let role = 'view';
+
+async function call(fn, ...args) {
+  let r;
+  try {
+    const res = await fetch(apiUrl(), { method: 'POST', body: JSON.stringify({ key: localStorage.getItem(LS.key), fn, args }) });
+    r = JSON.parse(await res.text());
+  } catch (e) {
+    throw new Error(navigator.onLine ? '窓口(GAS)につながりません。続くときは窓口のデプロイを確認してください' : '電波を確認して、もう一度試してください');
+  }
+  if (r.code === 'bad_key') forget();
+  if (!r.ok) throw new Error(r.error);
+  role = r.role;
+  document.body.classList.toggle('view', role !== 'edit');
+  return r.value;
+}
+// 合言葉と、保存してある名簿を端末から消す
+function forget() {
+  localStorage.removeItem(LS.key);
+  localStorage.removeItem(LS.cache);
+  data = null; history = [];
+  $('view').hidden = true;
+  setAll({ title: 'フォーメーション', players: [], groups: [], slots: [], matches: [], history: [] });
+  screen();
+}
+function screen() {
+  const inside = !!localStorage.getItem(LS.key) && !!apiUrl();
+  $('login').hidden = inside;
+  $('app').hidden = !inside;
+  $('urlBox').hidden = !!API_URL;
+  $('apiUrl').value = localStorage.getItem(LS.url) || '';
+}
+$('login').onsubmit = e => {
+  e.preventDefault();
+  const url = $('apiUrl').value.trim();
+  if (!API_URL) {
+    if (!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(url)) return say('窓口のURLの形が違います。/exec で終わるURLを入れてください', true);
+    localStorage.setItem(LS.url, url);
+  }
+  localStorage.setItem(LS.key, $('key').value.trim());
+  work('確認中…', async () => {
+    try { await loadList(); }
+    catch (err) { forget(); throw err; }
+    $('key').value = '';
+    screen();
+  });
+};
+$('logout').onclick = () => { if (confirm('この端末から合言葉と名簿を消しますか？')) { forget(); say(''); } };
 
 function say(text, err) {
   $('msg').textContent = text || '';
@@ -216,7 +287,7 @@ function draw() {
 }
 
 function tap(p) {
-  if (busy) return;
+  if (busy || role !== 'edit') return;
   if (!picked) { picked = p; return draw(); }
   const a = picked;
   picked = null;
@@ -280,7 +351,9 @@ $('import').onclick = () => work('取り込み中…', async () => {
   return `追加${r.added}人、更新${r.updated}人` + (r.skipped ? `、背番号がなく飛ばした行${r.skipped}件` : '');
 });
 async function loadList() {
-  setAll(await call('apiLoad'));
+  const d = await call('apiLoad');
+  setAll(d);
+  localStorage.setItem(LS.cache, JSON.stringify({ role, d }));
 }
 function setAll(d) {
   all = d;
@@ -341,7 +414,8 @@ function drawPlayers() {
 function openEdit(p) {
   editing = p;
   const f = $('form').elements;
-  $('editTitle').textContent = p ? '選手を編集' : '選手を追加';
+  $('editTitle').textContent = !p ? '選手を追加' : role === 'edit' ? '選手を編集' : '選手';
+  for (const i of f) if (i.name) i.disabled = role !== 'edit';
   $('editErr').textContent = '';
   f['グループ'].replaceChildren(...options([['', '未分類'], ...all.groups.map(g => [g.name, g.name])]));
   const names = all.slots.map(s => s.name);
@@ -395,7 +469,7 @@ function drawGroups() {
       b.setAttribute('aria-pressed', chosen.has(p.row));
       b.append(lineTag(p), el('span', p.name || '名前なし'), el('small', p.number));
       b.onclick = () => {
-        if (busy) return;
+        if (busy || role !== 'edit') return;
         chosen.has(p.row) ? chosen.delete(p.row) : chosen.add(p.row);
         b.classList.toggle('sel'); b.setAttribute('aria-pressed', chosen.has(p.row));
         drawMove();
@@ -433,7 +507,16 @@ for (const b of document.querySelectorAll('.fresh')) b.onclick = () => work('読
 go('match');
 const now = new Date();
 $('date').value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-work('読み込み中…', loadList);
+// 前回の名簿をすぐ出してから、最新を取りに行く
+screen();
+if (!$('app').hidden) {
+  try {
+    const c = JSON.parse(localStorage.getItem(LS.cache));
+    if (c) { role = c.role; document.body.classList.toggle('view', role !== 'edit'); setAll(c.d); }
+  } catch (e) { localStorage.removeItem(LS.cache); }
+  work('読み込み中…', loadList);
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>

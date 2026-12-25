@@ -1,29 +1,22 @@
 // 手元で画面を確認する: npm run preview(データは終了すると消える)
 const http = require('http'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..'), port = process.env.PORT || 8787;
 const gas = require('./fake-gas')();
 gas.setup();
+gas.props.EDIT_KEY = 'preview-edit';
+gas.props.VIEW_KEY = 'preview-view';
 gas.call('apiImportCsv', fs.readFileSync(path.join(__dirname, 'players.sample.csv'), 'utf8'));
-const shim = `<script>
-const runner = (ok, ng) => new Proxy({}, { get: (_, k) =>
-  k === 'withSuccessHandler' ? f => runner(f, ng) : k === 'withFailureHandler' ? f => runner(ok, f) :
-  (...args) => fetch('/api', { method: 'POST', body: JSON.stringify({ fn: k, args }) }).then(r => r.json())
-    .then(r => r.error ? ng(new Error(r.error)) : ok(r.value)) });
-window.google = { script: { run: runner() } };
-</script>`;
+const TYPES = { '/index.html': 'text/html; charset=utf-8', '/sw.js': 'text/javascript', '/manifest.json': 'application/json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/apple-touch-icon.png': 'image/png' };
 http.createServer((req, res) => {
-  if (req.method !== 'POST') {
-    res.setHeader('content-type', 'text/html; charset=utf-8');
-    return res.end(fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8')
-      .replace('<head>', () => '<head><meta name="viewport" content="width=device-width, initial-scale=1">' + shim));
+  if (req.method === 'POST') {
+    let body = '';
+    req.on('data', c => { body += c; }).on('end', () => res.end(gas.doPost({ postData: { contents: body } }).text));
+    return;
   }
-  let body = '';
-  req.on('data', c => { body += c; }).on('end', () => {
-    let out;
-    try {
-      const { fn, args } = JSON.parse(body);
-      if (!/^api[A-Z]\w*$/.test(fn)) throw new Error('呼べない関数です');
-      out = { value: gas.call(fn, ...args) };
-    } catch (e) { out = { error: e.message }; }
-    res.end(JSON.stringify(out));
-  });
-}).listen(process.env.PORT || 8787, '127.0.0.1', () => console.log('http://localhost:' + (process.env.PORT || 8787)));
+  const file = req.url === '/' ? '/index.html' : req.url;
+  if (!TYPES[file]) { res.statusCode = 404; return res.end(); }
+  res.setHeader('content-type', TYPES[file]);
+  let data = fs.readFileSync(root + file);
+  if (file === '/index.html') data = data.toString().replace(/const API_URL = '.*?';/, "const API_URL = '/api';");
+  res.end(data);
+}).listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}  合言葉: preview-edit / preview-view`));

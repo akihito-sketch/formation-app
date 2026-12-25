@@ -39,15 +39,20 @@ module.exports = function load() {
     SpreadsheetApp: { openById: open, create: () => open('first'), flush() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-    Utilities: { getUuid: () => crypto.randomUUID(), formatDate: d => new Date(d.getTime() + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ') }
+    Utilities: { sleep() {}, getUuid: () => crypto.randomUUID(), formatDate: d => new Date(d.getTime() + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ') }
   });
-  const src = path.join(__dirname, '../src');
+  const src = path.join(__dirname, '../gas');
   fs.readdirSync(src).filter(f => f.endsWith('.js')).forEach(f => vm.runInContext(fs.readFileSync(path.join(src, f), 'utf8'), ctx, { filename: f }));
-  ctx.HtmlService = { createHtmlOutputFromFile: () => ({ setTitle(t) { this.title = t; return this; }, addMetaTag() { return this; } }) };
+  ctx.ContentService = { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) };
   ctx.book = open('first');
   ctx.sheets = open('first').sheets;
   ctx.props = props;
-  // GASと同じく、値はコピーで受け渡す
-  ctx.call = (fn, ...a) => JSON.parse(JSON.stringify(ctx[fn](...JSON.parse(JSON.stringify(a)))));
+  // 画面と同じく、合言葉つきで窓口を通す
+  ctx.post = (key, fn, ...args) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ key, fn, args }) } }).text);
+  ctx.call = (fn, ...args) => {
+    const r = ctx.post(props.EDIT_KEY, fn, ...args);
+    if (!r.ok) throw new Error(r.error);
+    return r.value;
+  };
   return ctx;
 };

@@ -171,15 +171,6 @@ test('前の版のシートは、setupで列が増えてデータが残る', () 
   assert.equal(g.sheets['選手'].v[0].length, 9);
 });
 
-test('タイトルはスプレッドシートの名前になる。未設定でも画面は開く', () => {
-  const g = load();
-  assert.equal(g.doGet().title, 'フォーメーション');
-  g.setup();
-  g.book.name = '新しい名前';
-  assert.equal(g.doGet().title, '新しい名前');
-  assert.equal(g.call('apiLoad').title, '新しい名前');
-});
-
 test('グループの変更は、移動・編集・CSVのどれでも履歴に残る', () => {
   const g = numbersOnly();
   delete g.sheets['グループ履歴'];   // 前の版で作ったシート
@@ -195,4 +186,52 @@ test('グループの変更は、移動・編集・CSVのどれでも履歴に�
   assert.deepEqual(h.map(x => [x.number, x.name, x.from, x.to].join('|')), [
     '80|見本 甲|White|未分類', '|見本 甲|Blue|White', '|見本 乙|未分類|White', '|見本 甲|未分類|Blue'
   ]);
+});
+
+test('タイトルはスプレッドシートの名前になる', () => {
+  const g = load();
+  g.setup();
+  g.book.name = '新しい名前';
+  assert.equal(g.call('apiLoad').title, '新しい名前');
+});
+
+test('合言葉がないと、どの操作もデータを返さない', () => {
+  const g = app();
+  for (const key of ['', undefined, null, 'wrong-wrong', g.props.EDIT_KEY.slice(0, 11), {}, ['x']]) {
+    for (const fn of Object.keys(g.API_)) {
+      const r = g.post(key, fn, 'M1');
+      assert.equal(r.ok, false);
+      assert.equal(r.code, 'bad_key');
+      assert.equal(r.value, undefined);
+    }
+  }
+  g.props.EDIT_KEY = '';
+  g.props.VIEW_KEY = 'short';
+  assert.equal(g.post('', 'apiLoad').code, 'bad_key');
+  assert.equal(g.post('short', 'apiLoad').code, 'bad_key');
+});
+
+test('見るだけの合言葉では変更できない', () => {
+  const g = app();
+  assert.equal(g.post(g.props.VIEW_KEY, 'apiLoad').role, 'view');
+  for (const fn of Object.keys(g.API_).filter(k => g.API_[k])) assert.match(g.post(g.props.VIEW_KEY, fn).error, /見るだけ/);
+  for (const fn of ['setup', 'constructor', 'book_', 'toString']) assert.match(g.post(g.props.EDIT_KEY, fn).error, /知らない操作/);
+});
+
+test('setupは合言葉を作り、2回目は変えない', () => {
+  const g = load();
+  g.setup();
+  const { EDIT_KEY, VIEW_KEY } = g.props;
+  assert.match(EDIT_KEY, /^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/);
+  assert.notEqual(EDIT_KEY, VIEW_KEY);
+  g.setup();
+  assert.deepEqual([g.props.EDIT_KEY, g.props.VIEW_KEY], [EDIT_KEY, VIEW_KEY]);
+});
+
+test('窓口は画面を返さず、外から呼べる関数を増やさない', () => {
+  const src = fs.readdirSync(path.join(__dirname, '../gas')).filter(f => f.endsWith('.js'))
+    .map(f => fs.readFileSync(path.join(__dirname, '../gas', f), 'utf8')).join('\n');
+  assert.ok(!/HtmlService\./.test(src));
+  const open = [...src.matchAll(/^function (\w+)/gm)].map(m => m[1]).filter(n => !n.endsWith('_'));
+  assert.deepEqual(open.sort(), ['doGet', 'doPost', 'setup']);
 });
