@@ -6,7 +6,8 @@
 // 値は「変更できる合言葉が要るか」
 var API_ = {
   apiLoad: false, apiOpen: false,
-  apiCreate: true, apiSwap: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true
+  apiCreate: true, apiSwap: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
+  apiSetFocus: true, apiSaveRecord: true
 };
 
 function doGet() {
@@ -35,8 +36,10 @@ function run_(fn, args, role) {
   if (API_[fn] && role !== 'edit') throw new Error('見るだけの合言葉では変更できません');
   var table = {
     apiLoad: apiLoad_, apiOpen: apiOpen_, apiCreate: apiCreate_, apiSwap: apiSwap_,
-    apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_
+    apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
+    apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_
   };
+  if (fn === 'apiLoad') args = [role];   // 送られてきた値は使わない
   return table[fn].apply(null, args);
 }
 
@@ -87,12 +90,13 @@ function publicPlayers_(players) {
   });
 }
 
-function apiLoad_() {
-  return load_(book_());
+function apiLoad_(role) {
+  return load_(book_(), role);
 }
 
-function load_(book) {
+function load_(book, role) {
   return {
+    focus: role === 'edit' ? focus_(book) : null,
     title: book.getName(),
     players: publicPlayers_(readRoster_(book)),
     groups: readGroups_(book),

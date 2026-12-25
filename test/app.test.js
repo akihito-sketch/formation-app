@@ -235,3 +235,47 @@ test('窓口は画面を返さず、外から呼べる関数を増やさない',
   const open = [...src.matchAll(/^function (\w+)/gm)].map(m => m[1]).filter(n => !n.endsWith('_'));
   assert.deepEqual(open.sort(), ['doGet', 'doPost', 'setup']);
 });
+
+const focusOf = (g, n) => g.call('apiSetFocus', n).focus.matches[0];
+
+test('注目選手の出場をまとめる', () => {
+  const g = app();
+  const id = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
+  g.call('apiSaveRecord', id, '58', { ハーフの長さ: '35' });
+  let m = focusOf(g, '58');   // 後半12:21開始、12:39に交代
+  assert.deepEqual([m.status, m.slots, m.minutes], ['先発・途中交代', { first: '左SB', second: '左SB', after: '' }, 53]);
+  g.call('apiSaveRecord', id, '27', { ハーフの長さ: '35' });
+  m = focusOf(g, '27');
+  assert.deepEqual([m.status, m.minutes, m.events], ['途中出場', 17, [{ type: 'IN', time: '12:39', half: 'second' }]]);
+  g.call('apiSaveRecord', id, '43', { ハーフの長さ: '35' });
+  m = focusOf(g, '43');
+  assert.deepEqual([m.status, m.minutes, m.goals], ['フル出場', 70, 1]);
+  assert.equal(focusOf(g, '48').status, '先発・途中交代');   // ハーフタイムで交代
+  assert.deepEqual([focusOf(g, '99').status, focusOf(g, '99').played], ['出場なし', false]);
+});
+
+test('個人の記録は上書きされ、行が増えない', () => {
+  const g = app();
+  delete g.sheets['個人記録'];
+  const id = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
+  g.call('apiSaveRecord', id, '43', { 評価: '4', 良かったところ: '=よく走った', アシスト: '1' });
+  g.call('apiSaveRecord', id, '43', { 評価: '５', 良かったところ: '=よく走った', 出場時間: '60' });
+  assert.equal(g.sheets['個人記録'].v.length, 2);
+  const m = focusOf(g, '43');
+  assert.deepEqual([m.rating, m.assists, m.good, m.minutes, m.estimated], ['5', '', '=よく走った', 60, false]);
+  assert.throws(() => g.call('apiSaveRecord', id, '43', { 評価: '6' }), /評価/);
+  assert.throws(() => g.call('apiSaveRecord', 'Mない', '43', {}), /見つかりません/);
+});
+
+test('見るだけの合言葉には、注目選手の番号も記録も返さない', () => {
+  const g = app();
+  const id = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
+  g.call('apiSetFocus', '43');
+  g.call('apiSaveRecord', id, '43', { 良かったところ: 'ひみつのメモ' });
+  for (const args of [[], ['edit'], ['edit', 'edit']]) {
+    const r = g.post(g.props.VIEW_KEY, 'apiLoad', ...args);
+    assert.equal(r.value.focus, null);
+    assert.ok(!JSON.stringify(r).includes('ひみつ'));
+  }
+  assert.ok(!JSON.stringify(g.post(g.props.VIEW_KEY, 'apiOpen', id)).includes('ひみつ'));
+});

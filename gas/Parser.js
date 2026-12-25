@@ -11,7 +11,7 @@ function numbersIn_(s) {
 function parseMessage_(text) {
   var r = {
     date: '', title: '', opponent: '', halfScore: '',
-    first: [], second: [], hasSecond: false, subs: [], goals: [], warnings: []
+    first: [], second: [], hasSecond: false, secondAt: '', subs: [], goals: [], warnings: []
   };
   var LIST = '\\d{1,3}(?:\\s*\\.\\s*\\d{1,3})*\\s*\\.?';
   var state = 'start';   // start / first / half / second / end
@@ -85,6 +85,7 @@ function parseMessage_(text) {
     if (/後半開始|後半スタメン|後半メンバー/.test(body)) {
       state = 'second';
       r.hasSecond = true;
+      r.secondAt = time;
       target = r.second;
       if (tail) push_(target, tail[1]);
       return;

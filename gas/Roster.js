@@ -70,7 +70,7 @@ function apiSavePlayer_(ref, input) {
     if (!ref) appendPlayers_(sheet, [target]);
     logGroups_(book, [target]);
     SpreadsheetApp.flush();
-    return load_(book);
+    return load_(book, 'edit');
   });
 }
 
@@ -84,7 +84,7 @@ function apiMoveGroup_(refs, group) {
     moved.forEach(function (row) { setField_(sheet, row, 'グループ', group); });
     logGroups_(book, moved);
     SpreadsheetApp.flush();
-    return load_(book);
+    return load_(book, 'edit');
   });
 }
 

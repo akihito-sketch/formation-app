@@ -62,6 +62,14 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
 #login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
 #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
+#nav button { padding:8px 2px; font-size:14px; white-space:nowrap; }
+#fHead { font-size:20px; font-weight:700; } #fHead small { font-size:14px; font-weight:400; color:var(--sub); }
+#fSum { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; } #fSum div { display:flex; flex-direction:column-reverse; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 4px; text-align:center; }
+#fSum dt { font-size:12px; color:var(--sub); } #fSum dd { margin:0; font-size:20px; font-weight:700; } #fPos { font-size:14px; margin:8px 0; }
+.fm { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; } .fm p { margin:4px 0; font-size:14px; overflow-wrap:anywhere; white-space:pre-line; } .fm.off { background:transparent; }
+.fm .st { float:right; border-radius:99px; padding:1px 10px; font-size:13px; font-weight:700; background:#dcebe1; } .fm.off .st { background:#e4e8e5; font-weight:400; }
+.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #recErr { color:#7d1a10; margin:6px 0; }
+#mine { background:#e8f0ff; border-radius:8px; padding:8px 12px; font-size:14px; margin:8px 0; } .me { border-color:#1c5fd4; box-shadow:0 0 0 2px #1c5fd4; }
 ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </style>
 </head>
@@ -80,8 +88,18 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 
   <div id="app" hidden>
   <nav class="tabs" id="nav" aria-label="画面">
-    <button data-page="match">試合</button><button data-page="players">選手名簿</button><button data-page="groups">グループ分け</button>
+    <button data-page="focus" class="edit">活躍</button><button data-page="match">試合</button><button data-page="players">選手名簿</button><button data-page="groups">グループ分け</button>
   </nav>
+
+  <div id="focus" class="edit" hidden>
+    <div id="fHead"></div>
+    <dl id="fSum"></dl>
+    <p id="fPos"></p>
+    <h2>試合ごとの記録</h2>
+    <select id="fFilter" aria-label="試合を絞り込む"></select>
+    <div id="fList"></div>
+    <details><summary>注目する選手を変える</summary><label>選手<select id="fPick"></select></label></details>
+  </div>
 
   <div id="match">
 
@@ -99,6 +117,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 
   <section id="view" hidden>
     <h2 id="title"></h2>
+    <p id="mine" class="edit" hidden></p>
     <ul id="warn"></ul>
     <div class="tabs" id="tabs"></div>
     <div id="pitch"></div>
@@ -151,18 +170,29 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <p id="editErr" role="alert"></p>
     <div class="row"><button type="button" id="cancel">やめる</button><button class="go edit" id="save" type="submit">保存</button></div>
   </form></dialog>
+  <dialog id="rec"><form method="dialog" id="recForm">
+    <h2 id="recTitle"></h2>
+    <label>評価<select name="評価"><option value="">未記入</option><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>
+    <label>アシスト<input name="アシスト" inputmode="numeric" maxlength="2"></label>
+    <label>良かったところ<textarea name="良かったところ" maxlength="500"></textarea></label>
+    <label>次の課題<textarea name="次の課題" maxlength="500"></textarea></label>
+    <label>前半・後半それぞれの長さ(分)<input name="ハーフの長さ" inputmode="numeric" maxlength="2"></label>
+    <label>出場時間(分) 空欄なら連絡の時刻から計算<input name="出場時間" inputmode="numeric" maxlength="3"></label>
+    <p id="recErr" role="alert"></p>
+    <div class="row"><button type="button" id="recCancel">やめる</button><button class="go" id="recSave" type="submit">保存</button></div>
+  </form></dialog>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const STAGES = { first: '前半', second: '後半', after: '交代後' };
 let data = null, stage = 'first', picked = null, history = [], busy = false;
-let all = { players: [], groups: [], slots: [], matches: [], history: [] }, histMax = 50, chosen = new Set(), editing = null, stale = false;
+let all = { players: [], groups: [], slots: [], matches: [], history: [], focus: null }, focusStale = false, histMax = 50, chosen = new Set(), editing = null, stale = false;
 
 // 窓口(GAS)のURL。合言葉がないとデータは返らない。合言葉はここに書かない。
 const API_URL = 'https://script.google.com/macros/s/AKfycbyyZ2-bb6HNTEdgUAVQ3cwVNXgV8Z0fUEQdQI-fvyG3p3Wa_JszaXA3bfUbCqWBNpQi4Q/exec';
 const LS = { key: 'fmt_key', url: 'fmt_url', cache: 'fmt_cache' };
 const apiUrl = () => API_URL || localStorage.getItem(LS.url) || '';
-let role = 'view';
+let role = 'view', opened = false;
 
 async function call(fn, ...args) {
   let r;
@@ -182,9 +212,9 @@ async function call(fn, ...args) {
 function forget() {
   localStorage.removeItem(LS.key);
   localStorage.removeItem(LS.cache);
-  data = null; history = [];
+  data = null; history = []; opened = false;
   $('view').hidden = true;
-  setAll({ title: 'フォーメーション', players: [], groups: [], slots: [], matches: [], history: [] });
+  setAll({ title: 'フォーメーション', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
   screen();
 }
 function screen() {
@@ -251,6 +281,7 @@ function show(d, keepStage) {
 function draw() {
   const m = data.match;
   $('title').textContent = [m.date, m.title, m.opponent && 'vs ' + m.opponent, m.halfScore && '前半 ' + m.halfScore].filter(Boolean).join('  ');
+  drawMine();
   $('warn').hidden = !data.warnings.length;
   list('warn', data.warnings);
   $('tabs').replaceChildren(...Object.keys(STAGES).map(k => {
@@ -266,7 +297,7 @@ function draw() {
   $('pitch').innerHTML = '<svg viewBox="0 0 300 400" preserveAspectRatio="none" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2" aria-hidden="true"><path d="M8 8H292V392H8ZM8 200H292M75 8V62H225V8M75 392V338H225V392"/><circle cx="150" cy="200" r="38"/></svg>';
   data.slots.forEach(s => {
     const a = cur.find(x => x.slotId === s.id) || { number: '' };
-    const b = el('button', '', 'p' + (a.number ? '' : ' empty') + (a.guessed ? ' guess' : '') + (isPicked(s.id, a.number) ? ' sel' : ''));
+    const b = el('button', '', 'p' + (a.number ? '' : ' empty') + (a.guessed ? ' guess' : '') + (a.number && a.number === focusNo() ? ' me' : '') + (isPicked(s.id, a.number) ? ' sel' : ''));
     b.style.left = s.x + '%'; b.style.top = s.y + '%';
     b.append(el('b', a.number || '空き'), el('span', a.number ? label(a.number) : s.name));
     b.setAttribute('aria-label', s.name + ' ' + (a.number ? full(a.number) : '空き') + (a.guessed ? ' 推測' : ''));
@@ -304,6 +335,7 @@ function swap(at, a, b, restore, done) {
     try {
       const r = await call('apiSwap', id, at, a, b, restore);
       done(r);
+      focusStale = true;
       show(r, true);
       return '保存しました';
     } catch (e) {
@@ -332,8 +364,9 @@ $('create').onclick = () => work('作成中…', async () => {
   await loadList();
   return r.notice || '作成しました';
 });
-$('past').onchange = () => $('past').value && work('読み込み中…', async () => {
-  const r = await call('apiOpen', $('past').value);
+$('past').onchange = () => $('past').value && openMatch($('past').value);
+const openMatch = id => work('読み込み中…', async () => {
+  const r = await call('apiOpen', id);
   history = [];
   show(r);
   $('newBox').open = $('pastBox').open = false;
@@ -354,6 +387,7 @@ async function loadList() {
   const d = await call('apiLoad');
   setAll(d);
   localStorage.setItem(LS.cache, JSON.stringify({ role, d }));
+  if (!opened) { opened = true; go(role === 'edit' ? 'focus' : 'match'); }
 }
 function setAll(d) {
   all = d;
@@ -375,6 +409,8 @@ function setAll(d) {
   drawPlayers();
   drawGroups();
   drawHistory();
+  focusStale = false;
+  drawFocus();
 }
 function drawHistory() {
   list('hist', all.history.slice(0, histMax).map(h =>
@@ -455,6 +491,119 @@ $('cancel').onclick = () => $('edit').close();
 $('add').onclick = () => openEdit(null);
 $('q').oninput = $('fGroup').onchange = drawPlayers;
 
+// 注目選手の活躍
+const focusNo = () => role === 'edit' && all.focus ? all.focus.number : '';
+const POS = { first: '前半', second: '後半', after: '交代後' };
+function roleText(m) {
+  const at = Object.keys(POS).filter(k => m.slots[k]).map(k => POS[k] + ' ' + m.slots[k]);
+  return [...at, ...m.events.map(e => (e.time + ' ' + e.type).trim())].join(' / ');
+}
+const vsText = m => [m.date, m.title, m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
+
+const FILTERS = [
+  ['出ている試合だけ', m => m.played], ['先発した試合', m => m.slots.first], ['途中出場した試合', m => m.status === '途中出場'],
+  ['得点した試合', m => m.goals], ['すべての試合', () => true]
+];
+$('fFilter').onchange = () => drawFocus();
+
+function drawFocus() {
+  const f = all.focus;
+  $('fPick').replaceChildren(...options([['', '選んでください'], ...all.players.filter(p => p.number).sort((a, b) => a.number - b.number).map(p => [p.number, p.number + ' ' + p.name])]));
+  $('fPick').value = f ? f.number : '';
+  $('fSum').replaceChildren(); $('fList').replaceChildren(); $('fPos').textContent = '';
+  if (role !== 'edit') return;
+  if (!f) { $('fHead').textContent = all.slots.length ? '窓口のコードが古いため表示できません。新しい gas_code.txt を貼り、「新バージョン」でデプロイしてください' : ''; return; }
+  if (!f.number) { $('fHead').textContent = '下の「注目する選手を変える」から選んでください'; return; }
+  const p = all.players.find(x => x.number === f.number);
+  $('fHead').textContent = f.number + ' ' + (p ? p.name : '名簿なし') + ' ';
+  if (p) $('fHead').append(el('small', [p.grade && p.grade + '年', p.line, groupOf(p), p.basic].filter(Boolean).join(' / ')));
+
+  const on = f.matches.filter(m => m.played);
+  const sum = (ms, k) => ms.reduce((a, m) => a + Number(m[k] || 0), 0);
+  const rated = f.matches.filter(m => m.rating), timed = on.filter(m => m.minutes !== null);
+  const items = [
+    ['出場 / 試合', on.length + ' / ' + f.matches.length],
+    ['先発', on.filter(m => m.slots.first).length],
+    ['フル出場', on.filter(m => m.status === 'フル出場').length],
+    ['途中出場', on.filter(m => m.status === '途中出場').length],
+    ['得点', sum(f.matches, 'goals')],
+    ['アシスト', sum(f.matches, 'assists')],
+    ['平均評価', rated.length ? (sum(rated, 'rating') / rated.length).toFixed(1) : '－'],
+    ['平均時間', timed.length ? Math.round(sum(timed, 'minutes') / timed.length) + '分' : '－']
+  ];
+  $('fSum').replaceChildren(...items.map(([k, v]) => { const d = el('div'); d.append(el('dt', k), el('dd', String(v))); return d; }));
+
+  // 1試合で同じ位置は1回と数える
+  const pos = {};
+  on.forEach(m => new Set(Object.values(m.slots).filter(Boolean)).forEach(s => { pos[s] = (pos[s] || 0) + 1; }));
+  const list = Object.entries(pos).sort((a, b) => b[1] - a[1]).map(([s, n]) => s + ' ' + n + '試合');
+  $('fPos').textContent = list.length ? 'ポジション: ' + list.join('、') : '';
+
+  const chosenFilter = $('fFilter').value || '0';
+  $('fFilter').replaceChildren(...options(FILTERS.map(([t, test], i) => [String(i), t + '(' + f.matches.filter(test).length + ')'])));
+  $('fFilter').value = chosenFilter;
+  const shown = f.matches.filter(FILTERS[chosenFilter][1]);
+  $('fList').replaceChildren(...shown.map(m => {
+    const c = el('div', '', 'fm' + (m.played ? '' : ' off'));
+    c.append(el('span', m.status, 'st'), el('b', vsText(m) || m.id));
+    if (m.played) c.append(el('p', roleText(m)));
+    const facts = [m.goals && '得点 ' + m.goals, Number(m.assists) && 'アシスト ' + m.assists,
+      m.played && m.minutes !== null && (m.estimated ? '約' : '') + m.minutes + '分', m.rating && '評価 ' + '★'.repeat(m.rating)].filter(Boolean);
+    if (facts.length) c.append(el('p', facts.join('　')));
+    if (m.good) c.append(el('p', '良かった: ' + m.good));
+    if (m.next) c.append(el('p', '課題: ' + m.next));
+    const row = el('div', '', 'row'), w = el('button', '記録する'), v = el('button', '図を見る');
+    w.onclick = () => openRec(m);
+    v.onclick = () => { if (!busy) { go('match'); openMatch(m.id); } };
+    row.append(w, v); c.append(row);
+    return c;
+  }));
+  if (f.matches.length && !shown.length) $('fList').append(el('p', 'あてはまる試合はありません'));
+  if (!f.matches.length) $('fList').append(el('p', 'まだ試合がありません。「試合」でLINEの文面を貼ると、ここに出場の様子が並びます'));
+}
+function drawMine() {
+  const n = focusNo();
+  $('mine').hidden = !n;
+  if (!n) return;
+  const at = Object.keys(POS).filter(k => data.stages[k]).map(k => {
+    const a = data.stages[k].find(x => x.number === n);
+    return POS[k] + ' ' + (a ? data.slots.find(s => s.id === a.slotId).name : 'ベンチ');
+  });
+  const g = data.goals.filter(x => x.number === n).length;
+  $('mine').textContent = '★ ' + full(n) + '  ' + at.join(' → ') + (g ? '  得点 ' + g : '');
+}
+
+let recFor = null;
+function openRec(m) {
+  recFor = m;
+  const f = $('recForm').elements, last = all.focus.matches.find(x => x.half);
+  $('recTitle').textContent = vsText(m);
+  $('recErr').textContent = '';
+  f['評価'].value = m.rating; f['アシスト'].value = m.assists;
+  f['良かったところ'].value = m.good; f['次の課題'].value = m.next;
+  f['ハーフの長さ'].value = m.half || (last ? last.half : '');
+  f['出場時間'].value = m.fixedMinutes;
+  $('rec').showModal();
+}
+$('recCancel').onclick = () => $('rec').close();
+$('recForm').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  busy = true; $('recSave').disabled = true; $('recErr').textContent = '';
+  const v = {};
+  for (const i of $('recForm').elements) if (i.name) v[i.name] = i.value;
+  try {
+    setAll(await call('apiSaveRecord', recFor.id, all.focus.number, v));
+    $('rec').close(); say('保存しました');
+  } catch (err) { $('recErr').textContent = err.message; }
+  finally { busy = false; $('recSave').disabled = false; }
+};
+$('fPick').onchange = () => $('fPick').value && work('保存中…', async () => {
+  setAll(await call('apiSetFocus', $('fPick').value));
+  if (data) draw();
+  return '注目する選手を変えました';
+});
+
 // グループ分け
 function drawGroups() {
   const rank = p => LINES.includes(p.line) ? LINES.indexOf(p.line) : 9;
@@ -498,8 +647,9 @@ function drawMove() {
 
 function go(page) {
   for (const b of $('nav').children) b.setAttribute('aria-pressed', b.dataset.page === page);
-  for (const p of ['match', 'players', 'groups']) $(p).hidden = p !== page;
+  for (const p of ['focus', 'match', 'players', 'groups']) $(p).hidden = p !== page;
   document.querySelector('main').classList.toggle('wide', page === 'groups');
+  if (page === 'focus' && focusStale) work('読み込み中…', loadList);
   if (page === 'match' && stale && data) $('reload').click();
 }
 for (const b of $('nav').children) b.onclick = () => { if (!busy) { say(''); go(b.dataset.page); } };
@@ -512,7 +662,7 @@ screen();
 if (!$('app').hidden) {
   try {
     const c = JSON.parse(localStorage.getItem(LS.cache));
-    if (c) { role = c.role; document.body.classList.toggle('view', role !== 'edit'); setAll(c.d); }
+    if (c) { role = c.role; document.body.classList.toggle('view', role !== 'edit'); setAll(c.d); go(role === 'edit' ? 'focus' : 'match'); opened = true; }
   } catch (e) { localStorage.removeItem(LS.cache); }
   work('読み込み中…', loadList);
 }
