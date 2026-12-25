@@ -10,7 +10,7 @@ http.createServer((req, res) => {
   const [url, q] = req.url.split('?');
   if (req.method === 'POST') {
     let body = '';
-    req.on('data', c => { body += c; }).on('end', () => res.end(g.gas.doPost({ postData: { contents: body } }).text));
+    req.on('data', c => { body += c; }).on('end', () => setTimeout(() => res.end(g.gas.doPost({ postData: { contents: body } }).text), Number(process.env.DELAY || 0)));
     return;
   }
   if (url === '/login') {

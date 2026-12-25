@@ -78,3 +78,15 @@ function apiImportHistory_(text) {
     return result;
   });
 }
+
+// 取り込んだ記録を直す。ref は画面が見ていた {id, date, title}
+function apiSaveOld_(ref, input) {
+  return withBook_(function (book) {
+    var row = rows_(book, 'old').filter(function (r) { return '履歴' + r._row === ref.id; })[0];
+    if (!row || row['日付'] !== ref.date || row['相手'] !== ref.title) throw new Error('記録が変わっています。読み込み直してからやり直してください');
+    var v = {};
+    ['日付', '相手', '出場時間帯', 'ポジション', '記録'].forEach(function (h) { v[h] = String((input && input[h]) || '').trim().slice(0, 200); });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v['日付']) || !v['相手']) throw new Error('日付と相手を入れてください');
+    Object.keys(v).forEach(function (h) { if (row[h] !== v[h]) setCell_(sheet_(book, 'old'), row, h, v[h]); });
+  });
+}

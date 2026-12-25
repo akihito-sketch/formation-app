@@ -61,14 +61,14 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
 #login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
-#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
+#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } #sync { position:fixed; right:12px; top:8px; font-size:12px; color:var(--sub); } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
 #nav button { padding:8px 2px; font-size:14px; white-space:nowrap; }
 #fHead { font-size:20px; font-weight:700; } #fHead small { font-size:14px; font-weight:400; color:var(--sub); }
 #fSum { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; } #fSum div { display:flex; flex-direction:column-reverse; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 4px; text-align:center; }
 #fSum dt { font-size:12px; color:var(--sub); } #fSum dd { margin:0; font-size:20px; font-weight:700; } #fPos { font-size:14px; margin:8px 0; }
 .fm { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; } .fm p { margin:4px 0; font-size:14px; overflow-wrap:anywhere; white-space:pre-line; } .fm.off { background:transparent; }
 .fm .st { float:right; border-radius:99px; padding:1px 10px; font-size:13px; font-weight:700; background:#dcebe1; } .fm.off .st { background:#e4e8e5; font-weight:400; }
-.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #recErr { color:#7d1a10; margin:6px 0; }
+.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #oldErr, #recErr { color:#7d1a10; margin:6px 0; }
 #yearBar { background:#fff3d6; border-radius:8px; padding:8px 12px; margin:8px 0; } #mine { background:#e8f0ff; border-radius:8px; padding:8px 12px; font-size:14px; margin:8px 0; } .me { border-color:#1c5fd4; box-shadow:0 0 0 2px #1c5fd4; }
 ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </style>
@@ -76,6 +76,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 <body>
 <main>
   <h1 id="appTitle">試合記録</h1>
+  <div id="sync" hidden>最新を確認中…</div>
   <div id="msg" role="status" hidden></div>
 
   <div id="login" hidden>
@@ -193,6 +194,16 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <p id="whoErr" role="alert"></p>
     <div class="row"><button type="button" id="whoCancel">やめる</button><button class="go" id="whoSave" type="submit">この選手で作成</button></div>
   </form></dialog>
+  <dialog id="old"><form method="dialog" id="oldForm">
+    <h2>記録を直す</h2>
+    <label>日付<input name="日付" type="date" required></label>
+    <label>相手(大会名なども)<input name="相手" maxlength="200" required></label>
+    <label>出場時間帯(例: フル出場、前半、3本目)<input name="出場時間帯" maxlength="200"></label>
+    <label>ポジション<input name="ポジション" maxlength="200"></label>
+    <label>記録(例: ゴール、アシスト)<input name="記録" maxlength="200"></label>
+    <p id="oldErr" role="alert"></p>
+    <div class="row"><button type="button" id="oldCancel">やめる</button><button class="go" id="oldSave" type="submit">保存</button></div>
+  </form></dialog>
   <dialog id="rec"><form method="dialog" id="recForm">
     <h2 id="recTitle"></h2>
     <label>評価<select name="評価"><option value="">未記入</option><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>
@@ -224,10 +235,11 @@ let all = { players: [], groups: [], slots: [], matches: [], history: [], focus:
 // 窓口(GAS)のURL。共有されていない人が開いても、データは返らない。
 const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbxsA9fPMej373jaOFQ-rKiRWOiX4Z8t-dvDu2ZY0sY8P6VLHcFfBt-BWjWLE_6cwSa2Jw/exec';
 const DATA_URL = 'https://script.google.com/macros/s/AKfycbwk431T7iO11GH8uxZVFGTJ5TYZdFXvMvbcBly1LHCvNQLhbRolmDahPrblG5hGHl-oig/exec';
-const LS = { pass: 'fmt_pass', cache: 'fmt_cache' };
-let role = 'view', opened = false, snap = null;
+const LS = { pass: 'fmt_pass', cache: 'fmt_snap' };
+let role = 'view', opened = false, snap = null, sent = 0, taken = 0;
 
 async function post(body) {
+  const n = ++sent;
   let r;
   try {
     const res = await fetch(DATA_URL, { method: 'POST', body: JSON.stringify({ t: localStorage.getItem(LS.pass), ...body }) });
@@ -236,12 +248,16 @@ async function post(body) {
     throw new Error(navigator.onLine ? '窓口(GAS)につながりません。続くときは窓口のデプロイを確認してください' : '電波を確認して、もう一度試してください');
   }
   if (r.code === 'login') { forget(); throw new Error(r.error); }
-  if (r.sheets) {
-    snap = r; role = r.role;
-    document.body.classList.toggle('view', role !== 'edit');
-  }
+  // 追い越しで届いた古い読み込みは使わない
+  if (r.sheets && n > taken && localStorage.getItem(LS.pass)) { taken = n; take(r); }
   if (!r.ok && r.code !== 'stale') throw new Error(r.error);
   return r;
+}
+function take(r) {
+  snap = { role: r.role, title: r.title, sheets: r.sheets, rev: r.rev, seed: r.seed };
+  role = r.role;
+  document.body.classList.toggle('view', role !== 'edit');
+  try { localStorage.setItem(LS.cache, JSON.stringify(snap)); } catch (e) { localStorage.removeItem(LS.cache); }
 }
 // 手元の写しの上で操作し、変更があれば窓口に送る。先に変えた人がいれば、最新の写しでやり直す
 async function call(fn, ...args) {
@@ -474,10 +490,22 @@ async function loadList() {
   if (snap.seed) await call('apiSeed', snap.seed);
   await redraw();
 }
+// 前回の内容を見せたまま、裏で最新を確かめる。その間も操作できる
+async function refresh() {
+  const before = snap.rev;
+  $('sync').hidden = false;
+  try {
+    await post({ fn: 'load' });
+    if (snap.rev === before) return;
+    if (busy || chosen.size || document.querySelector('dialog[open]')) { focusStale = stale = true; return; }
+    await redraw();
+    if (data && !$('view').hidden) show(await call('apiOpen', data.match.id), true);
+  } catch (e) { if (!busy) say(e.message, true); }
+  finally { $('sync').hidden = true; }
+}
 async function redraw() {
   const d = await call('apiLoad');
   setAll(d);
-  localStorage.setItem(LS.cache, JSON.stringify({ role, d }));
   if (!opened) { opened = true; go(role === 'edit' ? 'focus' : 'match'); }
 }
 function setAll(d) {
@@ -679,7 +707,12 @@ function drawFocus() {
     if (facts.length) c.append(el('p', facts.join('　')));
     if (m.good) c.append(el('p', '良かった: ' + m.good));
     if (m.next) c.append(el('p', '課題: ' + m.next));
-    if (m.old) return c;
+    if (m.old) {
+      const row = el('div', '', 'row'), b = el('button', '直す');
+      b.onclick = () => openOld(m);
+      row.append(b); c.append(row);
+      return c;
+    }
     const row = el('div', '', 'row'), w = el('button', '記録する'), v = el('button', '図を見る');
     w.onclick = () => openRec(m);
     v.onclick = () => { if (!busy) { stale = false; go('match'); openMatch(m.id); } };
@@ -700,6 +733,30 @@ function drawMine() {
   const g = data.goals.filter(x => x.number === n).length;
   $('mine').textContent = '★ ' + full(n) + '  ' + at.join(' → ') + (g ? '  得点 ' + g : '');
 }
+
+let oldFor = null;
+function openOld(m) {
+  oldFor = m;
+  const f = $('oldForm').elements;
+  f['日付'].value = m.date; f['相手'].value = m.title; f['出場時間帯'].value = m.time;
+  f['ポジション'].value = m.slots.old || ''; f['記録'].value = m.note;
+  $('oldErr').textContent = '';
+  $('old').showModal();
+}
+$('oldCancel').onclick = () => $('old').close();
+$('oldForm').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  busy = true; $('oldSave').disabled = true; $('oldErr').textContent = '保存中…';
+  const v = {};
+  for (const i of $('oldForm').elements) if (i.name) v[i.name] = i.value;
+  try {
+    await call('apiSaveOld', { id: oldFor.id, date: oldFor.date, title: oldFor.title }, v);
+    await redraw();
+    $('old').close(); say('保存しました');
+  } catch (err) { $('oldErr').textContent = err.message; }
+  finally { busy = false; $('oldSave').disabled = false; }
+};
 
 let recFor = null;
 function openRec(m) {
@@ -791,15 +848,15 @@ if (pass) {
   localStorage.setItem(LS.pass, pass[1]);
   window.history.replaceState(null, '', location.pathname + location.search);
 }
-['fmt_key', 'fmt_url'].forEach(k => localStorage.removeItem(k));   // 前の版の合言葉
+['fmt_key', 'fmt_url', 'fmt_cache'].forEach(k => localStorage.removeItem(k));   // 前の版のもの
 // 前回の名簿をすぐ出してから、最新を取りに行く
 screen();
 if (!$('app').hidden) {
   try {
     const c = JSON.parse(localStorage.getItem(LS.cache));
-    if (c) { role = c.role; document.body.classList.toggle('view', role !== 'edit'); setAll(c.d); go(role === 'edit' ? 'focus' : 'match'); opened = true; }
-  } catch (e) { localStorage.removeItem(LS.cache); }
-  work('読み込み中…', loadList);
+    if (c && c.sheets) { take(c); redraw().then(refresh); }
+  } catch (e) { snap = null; localStorage.removeItem(LS.cache); }
+  if (!snap) work('読み込み中…(はじめは少しかかります)', loadList);
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

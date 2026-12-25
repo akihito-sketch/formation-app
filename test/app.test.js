@@ -423,3 +423,15 @@ test('前の記録を取り込み、学年ごとに出す', () => {
   f = g.call('apiNewYear', 2026).focus;
   assert.deepEqual([f.grade, f.matches.length], ['3', 6]);
 });
+
+test('取り込んだ記録を直せる', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  g.call('apiImportHistory', '学年,日付,相手,出場時間帯\n2,2026-12-12,A高校,フル出場\n');
+  const m = g.call('apiLoad').focus.matches[0], v = { 日付: m.date, 相手: 'B大学(決勝)', 出場時間帯: m.time, 記録: 'ゴール' };
+  assert.throws(() => g.call('apiSaveOld', m, { ...v, 相手: '' }), /入れてください/);
+  g.call('apiSaveOld', m, v);
+  const n = g.call('apiLoad').focus.matches;
+  assert.deepEqual([n.length, n[0].title, n[0].status, n[0].goals], [1, 'B大学(決勝)', 'フル出場', 1]);
+  assert.throws(() => g.call('apiSaveOld', m, v), /変わっています/);
+});
