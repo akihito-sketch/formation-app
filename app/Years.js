@@ -72,6 +72,25 @@ function apiNewYear_(fromYear) {
   });
 }
 
+// 使い始める前の年度は、名簿が入るまで、次の年度の2・3年生を1学年下げて見せる(その年の3年生などは出ない)
+function pastShown_(past, now) {
+  var out = { past: {}, guessed: 0 };
+  Object.keys(past).forEach(function (y) { out.past[y] = publicPlayers_(past[y]); });
+  var y = FIRST_YEAR_ - 1;
+  if (past[y]) return out;
+  var list = (out.past[FIRST_YEAR_] || now).filter(function (p) { return gradeOf_(p.grade) > 1; }).map(function (p) {
+    return { row: p.row, number: p.number, name: p.name, kana: p.kana, grade: String(gradeOf_(p.grade) - 1), line: p.line, group: '', limited: false, basic: '', saved: '' };
+  });
+  if (list.length) { out.past[y] = list; out.guessed = y; }
+  return out;
+}
+
+function focusYears_(focus) {
+  var next = focus.years[FIRST_YEAR_];
+  if (!focus.years[FIRST_YEAR_ - 1] && next && Number(next.grade) > 1) focus.years[FIRST_YEAR_ - 1] = { number: next.number, name: next.name, grade: String(next.grade - 1) };
+  return focus;
+}
+
 // 終わった年度の名簿を「過去の名簿」に入れる。今もいる選手とは、選手IDでつなぐ。
 // 同じ年度の同じ選手は新しい内容に直し、二重に入れない。
 function importPast_(head, rows) {

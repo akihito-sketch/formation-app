@@ -551,15 +551,20 @@ test('去年の名簿を入れると、去年の試合はその名前で出て�
   const g = app();
   g.call('apiSetFocus', '58');
   const now = g.call('apiLoad').players, name = n => now.find(p => p.number === n);
+  // 名簿を入れる前は、今の2・3年生を1学年下げて見せる
+  const early = g.call('apiLoad');
+  assert.equal(early.guessed, 2025);
+  assert.deepEqual([early.past[2025].length, early.focus.years[2025].grade], [now.filter(p => Number(p.grade) > 1).length, '1']);
   const csv = ['年度,背番号,名前,ふりがな,学年,区分', `2025,58,${name('58').name.replace(/ /g, '')},,1,MF`, `2025,48,別の字,${name('48').kana},1,DF`, '2025,80,卒業 生,そつぎょう せい,3,GK', '2025,,世話 係,せわ かかり,3,MG', ',1,年度 なし,,1,'].join('\n');
   assert.deepEqual(g.call('apiImportCsv', csv), { added: 4, updated: 0, skipped: 1, linked: 2, past: true });
   assert.deepEqual(g.call('apiImportCsv', csv), { added: 0, updated: 4, skipped: 1, linked: 0, past: true });
   const d = g.call('apiLoad');
-  assert.deepEqual([d.year, d.players.length, d.past[2025].length], [2026, now.length, 4]);
+  assert.deepEqual([d.year, d.players.length, d.past[2025].length, d.guessed], [2026, now.length, 4, 0]);
   const id = g.call('apiCreate', '10:00 連絡者 TRM vsA高校\n80.58.48.1.2.3.4.5.6.7.8', '2025-10-05').match.id;
   assert.equal(player(g.call('apiOpen', id), '80').name, '卒業 生');
   const f = g.call('apiLoad').focus;
   assert.deepEqual([f.number, f.matches.length, f.matches[0].grade], ['58', 1, '1']);
+  assert.deepEqual([f.years[2025].grade, f.years[2026].grade], ['1', '2']);   // 年度ごとの学年
   assert.throws(() => g.call('apiImportCsv', '年度,名前\n2026,今年 人'), /今の名簿/);
   g.today_ = () => '2027-04-02';   // 去年の名簿があっても、新学年に切り替えられる
   const next = g.call('apiNewYear', 2026);

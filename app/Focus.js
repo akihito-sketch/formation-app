@@ -61,7 +61,7 @@ function focus_(book, past) {
     last = byYear[y] || last;
   });
   var who = now || last;
-  if (!who) return { number: '', name: '', matches: [] };
+  if (!who) return { number: '', name: '', matches: [], years: {} };
   var personIn = function (m) {
     var y = yearOf_(m.date);
     return Object.prototype.hasOwnProperty.call(byYear, y) ? byYear[y] : now;
@@ -97,7 +97,14 @@ function focus_(book, past) {
       };
   });
 
+  // 年度ごとの本人。名簿の画面で、その年に何年生かを出す
+  var years = {};
+  var mark = function (y, p) { if (p) years[y] = { number: p.number, name: p.name, grade: String(gradeOf_(p.grade) || '') }; };
+  Object.keys(byYear).forEach(function (y) { mark(y, byYear[y]); });
+  mark(rosterYear_(past), now);
+
   return {
+    years: years,
     number: now ? now.number : '',
     name: who.name,
     grade: String(gradeOf_(who.grade) || ''),

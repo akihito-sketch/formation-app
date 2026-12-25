@@ -44,13 +44,15 @@ function apiLoad_(role) {
 function load_(book, role) {
   var past = readPast_(book);
   var year = rosterYear_(past);
+  var shown = pastShown_(past, publicPlayers_(readRoster_(book)));
   return {
-    focus: role === 'edit' ? focus_(book, past) : null,
+    focus: role === 'edit' ? focusYears_(focus_(book, past)) : null,
     year: year,
     newYear: yearOf_(today_()) > year,   // 新学年への切り替えを待っているか
     title: book.getName(),
     players: publicPlayers_(readRoster_(book)),
-    past: Object.keys(past).reduce(function (o, y) { o[y] = publicPlayers_(past[y]); return o; }, {}),
+    past: shown.past,
+    guessed: shown.guessed,   // 名簿がなく、次の年度の名簿から作った年度
     groups: readGroups_(book),
     history: readHistory_(book),
     slots: readSlots_(book),
