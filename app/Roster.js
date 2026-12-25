@@ -104,7 +104,7 @@ function apiSetGroups_(list) {
 
 function checkGroup_(book, group) {
   if (group && !readGroups_(book).some(function (g) { return g.name === group; })) {
-    throw new Error('「' + group + '」はグループのシートにありません');
+    throw new Error('「' + group + '」というカテゴリはありません');
   }
 }
 

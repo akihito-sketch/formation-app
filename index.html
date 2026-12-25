@@ -71,7 +71,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .key { display:inline-block; width:14px; height:14px; border-radius:4px; border:2px dashed #c47a00; vertical-align:-2px; }
 #bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
 .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
-.wide main,.wide #top > div { max-width:1100px; }
+.wide main { max-width:1100px; } html { scrollbar-gutter:stable; } .fresh { white-space:nowrap; }
 .pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:6px; padding:7px 10px; border-radius:12px; box-shadow:0 1px 2px #2b1a2214; }
 .pl:disabled { opacity:1; cursor:default; } .pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
 .tag { flex:none; width:32px; border-radius:4px; font-size:12px; font-weight:700; text-align:center; background:#efe6ea; color:#2b1a22; }
@@ -93,7 +93,7 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
 #login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
 #loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } .fm.teamed { border-left-width:8px; } .team { display:block; width:fit-content; margin-top:6px; padding:1px 10px; border:1px solid #999; border-radius:99px; color:#111; font-size:13px; font-weight:700; } #oldDelete { margin:12px 0 0; } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; } [hidden] { display:none !important; }
-#nav button { padding:8px 2px; font-size:14px; white-space:nowrap; }
+#nav button { flex:1 1 0; min-width:0; padding:8px 2px; font-size:14px; white-space:nowrap; }
 #fHead { display:flex; align-items:center; gap:14px; font-size:23px; font-weight:800; line-height:1.3; } #fHead small { display:block; font-size:13px; font-weight:500; color:#ffd9e7; } #hero:not(:has(#fHead > *)) { background:#c4256a; } #fGrade { margin-top:14px; border-color:#ffffff30; background:#ffffff1a; color:#fff; } #fGrade option { color:#2b1a22; }
 #fSum { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; } #fSum div { display:flex; flex-direction:column-reverse; background:#ffffff14; border-radius:10px; padding:9px 2px; text-align:center; }
 #fSum dt { font-size:12px; color:#ffd9e7; } #fSum dd { margin:0; font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; } #fPos { font-size:13px; margin:8px 0 0; white-space:pre-line; color:#ffe9f1; } #fPos:empty { display:none; }
@@ -108,7 +108,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 <header id="top"><div>
   <h1 id="appTitle">試合記録</h1>
   <nav class="tabs" id="nav" hidden aria-label="画面">
-    <button data-page="match">試合</button><button data-page="players">選手名簿</button><button data-page="groups">グループ分け</button>
+    <button data-page="match">試合</button><button data-page="groups">カテゴリ</button><button data-page="players">選手名簿</button>
   </nav>
 </div></header>
 <main>
@@ -172,7 +172,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   </div>
 
   <div id="players" hidden>
-    <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="グループで絞る"></select></div>
+    <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="カテゴリで絞る"></select></div>
     <h2 id="yearNow"></h2>
     <select id="fYear" aria-label="名簿の年度"></select>
     <button id="yearMe" class="edit" hidden></button>
@@ -193,15 +193,15 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   </div>
 
   <div id="groups" hidden>
-    <div class="bar"><span><span class="edit">選手をタップして選び、下のグループを押すと移ります(複数可)</span></span><button class="fresh">最新にする</button></div>
+    <div class="bar"><span><span class="edit">選手をタップして選び、下のカテゴリを押すと移ります(複数可)</span></span><button class="fresh">最新にする</button></div>
     <h2 class="edit">写真から取り込む</h2>
     <div class="row edit"><label class="shot">カメラで撮る<input id="shotCam" type="file" accept="image/*" capture="environment"></label><label class="shot">画像を選ぶ<input id="shotPick" type="file" accept="image/*"></label></div>
-    <h2 class="edit">グループ</h2>
+    <h2 class="edit">カテゴリ</h2>
     <div id="board"></div>
     <div class="bar"><span class="ink"><span class="g3">3年</span><span class="g2">2年</span><span class="g1">1年</span><span><i class="key lim"></i> 限定参加</span></span></div>
     <div id="move" hidden><div id="moveText"></div><div id="moveTo"></div></div>
     <details id="histBox">
-      <summary>グループ変更の履歴</summary>
+      <summary>カテゴリ変更の履歴</summary>
       <ul id="hist"></ul>
       <button id="histMore" hidden>もっと見る</button>
     </details>
@@ -217,10 +217,10 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label>ふりがな<input name="ふりがな" maxlength="50"></label>
     <label>学年<select name="学年"><option value="">未入力</option><option>1</option><option>2</option><option>3</option></select></label>
     <label>区分<select name="区分"><option value="">未入力</option><option>GK</option><option>DF</option><option>MF</option><option>FW</option></select></label>
-    <label>グループ<select name="グループ"></select></label>
+    <label>カテゴリ<select name="グループ"></select></label>
     <label>基本ポジション<select name="基本ポジション"></select></label>
     <label class="check"><input name="限定参加" type="checkbox"> 限定参加</label>
-    <div id="editHist" hidden><b>グループの履歴</b><ul></ul></div>
+    <div id="editHist" hidden><b>カテゴリの履歴</b><ul></ul></div>
     <p id="editErr" role="alert"></p>
     <div class="row"><button type="button" id="cancel">やめる</button><button class="go edit" id="save" type="submit">保存</button></div>
   </form></dialog>
@@ -232,7 +232,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="row"><button type="button" id="whoCancel">やめる</button><button class="go" id="whoSave" type="submit">この選手で作成</button></div>
   </form></dialog>
   <dialog id="scan"><form method="dialog" id="scanForm">
-    <h2>写真のグループ分けを確認</h2>
+    <h2>写真のカテゴリ分けを確認</h2>
     <p id="scanNote"></p>
     <div id="scanList"></div>
     <p id="scanErr" role="alert"></p>
@@ -643,7 +643,7 @@ function setAll(d) {
   $('appTitle').textContent = d.title;   // スプシの名前。共有した人にだけ出る
   chosen.clear();
   const f = $('fGroup').value;
-  $('fGroup').replaceChildren(...options([['*', '全グループ'], ...all.groups.map(g => [g.name, g.name]), ['', '未分類']]));
+  $('fGroup').replaceChildren(...options([['*', '全カテゴリ'], ...all.groups.map(g => [g.name, g.name]), ['', '未分類']]));
   $('fGroup').value = f && [...$('fGroup').options].some(o => o.value === f) ? f : '*';
   drawYear();
   drawPlayers();
@@ -662,7 +662,7 @@ function drawYear() {
   $('yearDo').hidden = !all.newYear;
   $('yearText').textContent = all.newYear
     ? `3年生${n(3)}人が卒業、2年生${n(2)}人が3年生、1年生${n(1)}人が2年生になります。` + (n(0) ? `学年が未入力の${n(0)}人はそのままです。` : '') +
-      '背番号とグループは変わりません。卒業する人の名簿と過去の試合は残ります。切り替えたあと、新1年生を追加してください。'
+      '背番号とカテゴリは変わりません。卒業する人の名簿と過去の試合は残ります。切り替えたあと、新1年生を追加してください。'
     : `${all.year + 1}年4月1日になると、ここから切り替えられます。`;
 }
 $('yearGo').onclick = () => { if (!busy) { go('players'); $('yearBox').open = true; $('yearBox').scrollIntoView(); } };
@@ -999,7 +999,7 @@ $('fPick').onchange = () => $('fPick').value && work('保存中…', async () =>
   return '注目する選手を変えました';
 });
 
-// グループ分け
+// カテゴリ
 function drawGroups() {
   const rank = p => LINES.includes(p.line) ? LINES.indexOf(p.line) : 9;
   const cols = [...all.groups, { name: '', color: '#efe6ea' }].map(g => {
@@ -1036,7 +1036,7 @@ function drawGroups() {
   }));
   drawMove();
 }
-// ---- グループ分けの写真 ----
+// ---- カテゴリの写真 ----
 let reader = null;   // 文字を読む部品。使うときだけ読み込む
 async function getReader() {
   if (reader) return reader;
@@ -1111,20 +1111,20 @@ $('shotCam').onchange = $('shotPick').onchange = e => scanPhoto(e.target);
 
 function askScan(cols) {
   const flatCells = cols.flatMap(c => c.cells), hit = scanMatch_(flatCells, all.players);
-  if (!hit.some(h => h.player)) throw new Error('名簿の選手が見つかりません。グループ分けの表を、明るい所で大きく写してください');
+  if (!hit.some(h => h.player)) throw new Error('名簿の選手が見つかりません。カテゴリ分けの表を、明るい所で大きく写してください');
   let at = 0;
   const found = new Set(hit.filter(h => h.sure).map(h => h.player.row));
   const nameOf = p => [p.number, p.name].filter(Boolean).join(' ');
   const pickers = [], blocks = cols.map((c, ci) => {
     const pink = scanPink_(c.cells), rows = c.cells.map((x, i) => ({ ...x, ...hit[at++], pink: pink[i] })), sure = rows.filter(r => r.sure);
-    // 見出しが読めなければ、写っている選手の多くが今いるグループとみなす
+    // 見出しが読めなければ、写っている選手の多くが今いるカテゴリとみなす
     const votes = {};
     sure.forEach(r => { votes[groupOf(r.player)] = (votes[groupOf(r.player)] || 0) + 1; });
     const guess = c.group || (Object.entries(votes).sort((a, b) => b[1] - a[1])[0] || [''])[0];
     const box = el('section'), h = el('h3', (ci + 1) + '列目 ' + rows.length + '人'), sel = el('select'), list = el('div');
     sel.replaceChildren(...options([['*', 'この列は取り込まない'], ...all.groups.map(g => [g.name, g.name + ' にする'])]));
     sel.value = guess && all.groups.some(g => g.name === guess) ? guess : '*';
-    sel.setAttribute('aria-label', (ci + 1) + '列目のグループ');
+    sel.setAttribute('aria-label', (ci + 1) + '列目のカテゴリ');
     const asks = rows.filter(r => !r.sure).map(r => {
       const d = el('div', '', 'ask'), s = el('select');
       s.setAttribute('aria-label', '読めなかった選手');
@@ -1173,7 +1173,7 @@ function askScan(cols) {
   $('scanList').replaceChildren(...blocks.map(b => b.box));
   blocks.forEach(b => b.draw());
   const asked = pickers.length, missing = all.players.length - found.size;
-  $('scanNote').textContent = `${flatCells.length}人分を見つけ、${found.size}人を読み取りました。` + (asked ? `\n読み取れなかった${asked}人は、下で選べます。` : '') + (missing ? `\n選ばれていない選手は、今のグループのままです。` : '');
+  $('scanNote').textContent = `${flatCells.length}人分を見つけ、${found.size}人を読み取りました。` + (asked ? `\n読み取れなかった${asked}人は、下で選べます。` : '') + (missing ? `\n選ばれていない選手は、今のカテゴリのままです。` : '');
   $('scanErr').textContent = '';
   $('scanForm').onsubmit = async e => {
     e.preventDefault();
@@ -1182,7 +1182,7 @@ function askScan(cols) {
     try {
       const d = await call('apiSetGroups', blocks.flatMap(b => b.result()));
       setAll(d);
-      $('scan').close(); say('グループ分けを反映しました');
+      $('scan').close(); say('カテゴリを反映しました');
     } catch (err) { $('scanErr').textContent = err.message; $('scanSave').disabled = false; }
     finally { busy = false; }
   };

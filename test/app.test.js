@@ -145,7 +145,7 @@ test('グループを移せる。古い画面からの変更と、ないグル�
   const d = g.call('apiMoveGroup', [a, b], 'White');
   assert.deepEqual(d.players.slice(0, 2).map(p => p.group), ['White', 'White']);
   assert.throws(() => g.call('apiMoveGroup', [{ ...a, row: b.row }], 'Blue'), /ほかの人/);
-  assert.throws(() => g.call('apiMoveGroup', [a], 'Green'), /シートにありません/);
+  assert.throws(() => g.call('apiMoveGroup', [a], 'Green'), /というカテゴリはありません/);
 });
 
 test('前の版のシートは、setupで列が増えてデータが残る', () => {
