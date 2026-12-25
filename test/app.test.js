@@ -170,3 +170,12 @@ test('前の版のシートは、setupで列が増えてデータが残る', () 
   assert.deepEqual([p.basic, p.saved, p.group], ['GK', 'CF', 'Blue']);
   assert.equal(g.sheets['選手'].v[0].length, 9);
 });
+
+test('タイトルはスプレッドシートの名前になる。未設定でも画面は開く', () => {
+  const g = load();
+  assert.equal(g.doGet().title, 'フォーメーション');
+  g.setup();
+  g.book.name = '新しい名前';
+  assert.equal(g.doGet().title, '新しい名前');
+  assert.equal(g.call('apiLoad').title, '新しい名前');
+});

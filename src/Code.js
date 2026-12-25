@@ -1,8 +1,11 @@
 // 入口。末尾が _ の関数は画面から呼べない。
 
 function doGet() {
+  // タイトルはスプレッドシートの名前。開けない人には名前を出さない
+  var title = 'フォーメーション';
+  try { title = book_().getName(); } catch (e) { console.warn(e.message); }
   return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('予想フォーメーション')
+    .setTitle(title)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -44,6 +47,7 @@ function apiLoad() {
 
 function load_(book) {
   return {
+    title: book.getName(),
     players: publicPlayers_(readRoster_(book)),
     groups: readGroups_(book),
     slots: readSlots_(book),

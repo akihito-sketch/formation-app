@@ -30,12 +30,12 @@ module.exports = function load() {
     if (books[id]) return books[id];
     const sheets = {};
     return (books[id] = {
-      sheets, getId: () => id, getUrl: () => id, getSheetByName: n => sheets[n] || null,
+      sheets, name: 'テスト記録', getName() { return this.name; }, getId: () => id, getUrl: () => id, getSheetByName: n => sheets[n] || null,
       insertSheet: n => (sheets[n] = new Sheet())
     });
   };
   const ctx = vm.createContext({
-    console: { log() {} },
+    console: { log() {}, warn() {} },
     SpreadsheetApp: { openById: open, create: () => open('first'), flush() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -43,6 +43,8 @@ module.exports = function load() {
   });
   const src = path.join(__dirname, '../src');
   fs.readdirSync(src).filter(f => f.endsWith('.js')).forEach(f => vm.runInContext(fs.readFileSync(path.join(src, f), 'utf8'), ctx, { filename: f }));
+  ctx.HtmlService = { createHtmlOutputFromFile: () => ({ setTitle(t) { this.title = t; return this; }, addMetaTag() { return this; } }) };
+  ctx.book = open('first');
   ctx.sheets = open('first').sheets;
   ctx.props = props;
   // GASと同じく、値はコピーで受け渡す
