@@ -485,3 +485,16 @@ test('載っている行はすべて出場に数える。同じ日のアプリ�
   const old = g.call('apiLoad').focus.matches.filter(m => m.old);
   assert.deepEqual(old.map(m => [m.title, m.status, m.played, m.started]).sort(), [['', '不明', true, false], ['TRM', '不明', true, false], ['別の相手', '不明', true, false]].sort());
 });
+
+test('その試合のときのチームを残せる。列がない古いシートにも足す', () => {
+  const g = app();
+  g.sheets['出場履歴'].v[0] = g.sheets['出場履歴'].v[0].filter(h => h !== 'チーム');
+  g.call('apiSetFocus', '58');
+  g.call('apiImportHistory', '日付,相手,記録\n2026/10/31,A高校,イエロー昇格！\n2026/11/1,TRM,\n2026/11/8,TRM,\n2026/12/6,TRM,イエローカード\n');
+  assert.deepEqual(g.call('apiImportHistory', '日付,相手,チーム\n2026/11/1,TRM,セカンド\n2026/11/8,TRM,Yellow'), { added: 0, updated: 2, same: 0, skipped: 0 });
+  const teams = () => g.call('apiLoad').focus.matches.map(m => m.team || '');
+  assert.deepEqual(teams(), ['', 'イエロー', 'イエロー', 'イエロー']);
+  const m = g.call('apiLoad').focus.matches[0];
+  g.call('apiSaveOld', m, { 日付: m.date, 相手: m.title, チーム: 'ホワイト' });
+  assert.equal(teams()[0], 'ホワイト');
+});

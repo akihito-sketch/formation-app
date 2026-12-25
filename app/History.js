@@ -30,6 +30,7 @@ function readOld_(book, person, matches) {
       slots: r['ポジション'] ? { old: r['ポジション'] } : {}, status: p.status, played: p.played, started: p.started, full: p.full,
       time: r['出場時間帯'], note: r['記録'], events: [], minutes: null, estimated: false,
       goals: historyCount_(r['記録'], /ゴール|go+a?l/i), assists: String(historyCount_(r['記録'], /アシスト/) || ''),
+      team: team_(r['チーム']) || (/昇格/.test(r['記録']) ? team_(r['記録']) : ''),
       half: '', fixedMinutes: '', rating: '', good: '', next: ''
     };
   }).filter(function (h) {
@@ -42,7 +43,13 @@ function readOld_(book, person, matches) {
   });
 }
 
-var OLD_FIELDS_ = ['日付', '相手', '出場時間帯', 'ポジション', '記録'];
+var OLD_FIELDS_ = ['日付', '相手', '出場時間帯', 'ポジション', '記録', 'チーム'];
+
+// トップ=ブルー、セカンド=イエロー、サード=ホワイト
+function team_(text) {
+  var t = String(text || '').normalize('NFKC');
+  return /ブルー|blue|トップ/i.test(t) ? 'ブルー' : /イエロー|yellow|セカンド/i.test(t) ? 'イエロー' : /ホワイト|white|サード/i.test(t) ? 'ホワイト' : '';
+}
 
 // 学年が書かれていなければ、試合日と今の学年から決める。入学前の試合は1年生に入れる
 function gradeOn_(book, person, date) {
@@ -68,6 +75,7 @@ function historyRows_(text) {
       var d = v['日付'].normalize('NFKC').match(/^(\d{4})[\/.\-年](\d{1,2})[\/.\-月](\d{1,2})/);
       if (!d) { out.skipped++; return; }
       v['日付'] = isoDate_(d[1], d[2], d[3]);
+      v['チーム'] = team_(v['チーム']);
       out.list.push(v);
     });
     return out;
@@ -139,6 +147,7 @@ function apiSaveOld_(ref, input) {
     var v = {};
     OLD_FIELDS_.forEach(function (h) { v[h] = String((input && input[h]) || '').trim().slice(0, 200); });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v['日付'])) throw new Error('日付を入れてください');
+    ensureSheets_(book);
     if (!ref) {
       var now = oldPerson_(book);
       appendPlayers_(sheet_(book, 'old'), [newOld_(book, now, v)]);

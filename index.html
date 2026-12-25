@@ -61,7 +61,7 @@ dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; 
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
 #login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
-#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } #oldDelete { margin:12px 0 0; } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
+#loginGo { display:block; text-align:center; text-decoration:none; margin:12px 0; padding:12px; border-radius:8px; } .fm.teamed { border-left-width:8px; } .team { display:block; width:fit-content; margin-top:6px; padding:1px 10px; border:1px solid #999; border-radius:99px; color:#111; font-size:13px; font-weight:700; } #oldDelete { margin:12px 0 0; } #logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
 #nav button { padding:8px 2px; font-size:14px; white-space:nowrap; }
 #fHead { font-size:20px; font-weight:700; } #fHead small { font-size:14px; font-weight:400; color:var(--sub); }
 #fSum { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; } #fSum div { display:flex; flex-direction:column-reverse; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 4px; text-align:center; }
@@ -200,6 +200,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label>出場時間帯(例: フル出場、前半、3本目)<input name="出場時間帯" maxlength="200" list="times"></label><datalist id="times"><option>フル出場<option>後半途中交代<option>途中出場<option>前半<option>後半<option>1本目<option>2本目<option>3本目<option>4本目</datalist>
     <label>ポジション<input name="ポジション" maxlength="200"></label>
     <label>記録(例: ゴール、アシスト)<input name="記録" maxlength="200"></label>
+    <label>この試合のときのチーム<select name="チーム"><option value="">書かない</option><option value="ブルー">ブルー(トップ)</option><option value="イエロー">イエロー(セカンド)</option><option value="ホワイト">ホワイト(サード)</option></select></label>
     <p id="oldErr" role="alert"></p>
     <button type="button" id="oldDelete">この試合を消す</button>
     <div class="row"><button type="button" id="oldCancel">やめる</button><button class="go" id="oldSave" type="submit">保存</button></div>
@@ -499,6 +500,7 @@ async function refresh() {
   const before = snap.rev;
   try {
     await post({ fn: 'load' });
+    if (role === 'edit') await call('apiInit');   // 新しい版で増えた列を足す
     if (snap.rev === before) return;
     if (busy || chosen.size || document.querySelector('dialog[open]')) { focusStale = stale = true; return; }
     await redraw();
@@ -652,8 +654,9 @@ const vsText = m => [m.date, m.title || (m.old && '(相手未記入)'), m.oppone
 
 const FILTERS = [
   ['出ている試合だけ', m => m.played], ['先発した試合', m => m.started], ['途中出場した試合', m => m.status === '途中出場'],
-  ['得点した試合', m => m.goals], ['すべての試合', () => true]
+  ['得点した試合', m => m.goals], ...['ブルー', 'イエロー', 'ホワイト'].map(t => [t + 'のときの試合', m => m.team === t]), ['すべての試合', () => true]
 ];
+const TEAM_COLOR = { ブルー: '#7ec8ee', イエロー: '#ffe600', ホワイト: '#fff' };
 $('fFilter').onchange = $('fGrade').onchange = () => drawFocus();
 
 function drawFocus() {
@@ -694,15 +697,29 @@ function drawFocus() {
   const pos = {};
   on.forEach(m => new Set(Object.values(m.slots).filter(Boolean)).forEach(s => { pos[s] = (pos[s] || 0) + 1; }));
   const list = Object.entries(pos).sort((a, b) => b[1] - a[1]).map(([s, n]) => s + ' ' + n + '試合');
-  $('fPos').textContent = list.length ? 'ポジション: ' + list.join('、') : '';
+  // 上のチームにいた期間。続いている試合をまとめて出す
+  const spans = [];
+  [...f.matches].reverse().forEach(m => {
+    const last = spans[spans.length - 1];
+    if (last && last.team === (m.team || '')) { last.to = m.date; last.n++; }
+    else spans.push({ team: m.team || '', from: m.date, to: m.date, n: 1 });
+  });
+  const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
+  const promoted = spans.filter(s => s.team === 'ブルー' || s.team === 'イエロー').map(s => `${s.team}の期間: ${s.from.slice(0, 4)}年${md(s.from)}～${md(s.to)}(${s.n}試合)`);
+  $('fPos').textContent = [list.length && 'ポジション: ' + list.join('、'), ...promoted].filter(Boolean).join('\n');
 
   const chosenFilter = $('fFilter').value || '0';
-  $('fFilter').replaceChildren(...options(FILTERS.map(([t, test], i) => [String(i), t + '(' + f.matches.filter(test).length + ')'])));
+  $('fFilter').replaceChildren(...options(FILTERS.map(([t, test], i) => [String(i), t, f.matches.filter(test).length]).filter(([i, t, n]) => n || i === chosenFilter || !/のとき/.test(t)).map(([i, t, n]) => [i, t + '(' + n + ')'])));
   $('fFilter').value = chosenFilter;
   const shown = f.matches.filter(FILTERS[chosenFilter][1]);
   $('fList').replaceChildren(...shown.map(m => {
     const c = el('div', '', 'fm' + (m.played ? '' : ' off'));
     c.append(el('span', m.status, 'st'), el('b', vsText(m) || m.id));
+    if (m.team) {
+      const t = el('span', m.team, 'team');
+      t.style.background = c.style.borderLeftColor = TEAM_COLOR[m.team];
+      c.classList.add('teamed'); c.append(t);
+    }
     if (m.old) c.append(el('p', [m.time && '出場: ' + m.time, m.slots.old, m.note && '記録: ' + m.note].filter(Boolean).join('\n')));
     else if (m.played) c.append(el('p', roleText(m)));
     const facts = [m.goals && '得点 ' + m.goals, Number(m.assists) && 'アシスト ' + m.assists,
@@ -744,7 +761,7 @@ function openOld(m) {
   $('oldTitle').textContent = m ? '記録を直す' : '試合を追加';
   $('oldDelete').hidden = !m;
   f['日付'].value = m ? m.date : $('date').value; f['相手'].value = m ? m.title : ''; f['出場時間帯'].value = m ? m.time : '';
-  f['ポジション'].value = m ? m.slots.old || '' : ''; f['記録'].value = m ? m.note : '';
+  f['ポジション'].value = m ? m.slots.old || '' : ''; f['記録'].value = m ? m.note : ''; f['チーム'].value = m ? m.team : '';
   $('oldErr').textContent = '';
   $('old').showModal();
 }
