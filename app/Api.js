@@ -41,6 +41,12 @@ function apiLoad_(role) {
   return load_(book_(), role);
 }
 
+// 部のロゴ。校名が分かるので公開リポジトリには置かず、「設定」シートに画像を文字にして入れておく
+function logo_() {
+  var v = setting_('LOGO_CLUB');
+  return /^data:image\/(png|webp|jpeg);base64,[\w+\/=]+$/.test(v) ? v : '';
+}
+
 function load_(book, role) {
   var past = readPast_(book);
   var year = rosterYear_(past);
@@ -50,6 +56,7 @@ function load_(book, role) {
     year: year,
     newYear: yearOf_(today_()) > year,   // 新学年への切り替えを待っているか
     title: book.getName(),
+    logo: logo_(),
     players: publicPlayers_(readRoster_(book)),
     past: shown.past,
     guessed: shown.guessed,   // 名簿がなく、次の年度の名簿から作った年度

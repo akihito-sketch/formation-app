@@ -639,3 +639,12 @@ test('続けた入れ替えをまとめて保存しても、1回ずつと同じ�
   assert.deepEqual(plain([all.stages, all.undo]), plain([one.stages, one.undo]));
   assert.throws(() => h.call('apiSwaps', b, list), /ほかの人/);
 });
+
+test('部のロゴは「設定」にあるときだけ、画像の形のものを出す', () => {
+  const g = app();
+  assert.equal(g.call('apiLoad').logo, '');
+  g.sheets['設定'].v.push(['LOGO_CLUB', 'data:image/webp;base64,UklGRg==']);
+  assert.equal(g.call('apiLoad').logo, 'data:image/webp;base64,UklGRg==');
+  g.sheets['設定'].v[g.sheets['設定'].v.length - 1][1] = 'https://example.com/a.png';
+  assert.equal(g.call('apiLoad').logo, '');
+});
