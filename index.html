@@ -55,6 +55,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .key.lim { border:1px solid #b99ab9; } .ink { display:flex; gap:12px; font-size:13px; font-weight:700; } #boardBox .ink { padding:10px 16px 0; } #boardBox .ink span { background:#fff; border-radius:5px; padding:0 8px; }
 .shot { position:relative; display:grid; place-items:center; min-height:48px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; } .shot input { position:absolute; inset:0; opacity:0; cursor:pointer; } .shot:focus-within { outline:3px solid #2b7de9; }
 #scanNote { font-size:14px; white-space:pre-line; } #scanList section { margin-top:14px; } #scanList h3 { margin:0 0 6px; font-size:14px; } .ask { margin:8px 0; padding:8px; border-radius:10px; background:#fff3df; } .ask canvas { display:block; max-width:100%; height:38px; object-fit:contain; background:#fff; border-radius:6px; } #scanFoot { position:sticky; bottom:-16px; margin:12px -16px -16px; padding:12px 16px; background:#fff; border-top:1px solid var(--line); }
+#oldBox { margin-top:8px; }
 #kits { display:flex; gap:8px; align-items:center; padding:12px 16px 14px; font-size:13px; color:#ffd9e7; } #kits button { display:flex; align-items:center; gap:7px; padding:6px 13px; border:2px solid #ffffff26; border-radius:99px; background:transparent; color:#fff; font-size:14px; } #kits [aria-pressed=true] { border-color:#fff; } #kits i { width:16px; height:16px; border-radius:50%; border:1px solid #fff9; }
 .p.me { z-index:2; } .p.me .kit { stroke:#ffd83d; stroke-width:3; } .p.me span { background:#ffe45c; } .p.me svg { filter:drop-shadow(0 0 9px #ffd83d); }
 .p.guess span { outline:1.5px dashed #ffc46b; outline-offset:1px; }
@@ -77,7 +78,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .chip { flex:none; border:1px solid #b79aa6; border-radius:99px; font-size:12px; padding:1px 8px; color:#2b1a22; }
 #board { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:10px; align-items:start; }
 .g { background:#fff; border-radius:12px; overflow:hidden; box-shadow:0 3px 12px #2b1a2222; }
-.g h2 { display:flex; justify-content:space-between; align-items:baseline; margin:0; padding:10px 12px; background:#c4256a !important; border-top:6px solid var(--c); color:#fff; font-size:16px; font-weight:800; } .g h2 small { font-size:13px; color:#ffd9e7; }
+.g h2 { display:flex; justify-content:space-between; align-items:baseline; margin:0; padding:11px 12px; background:var(--c,#fff); border-bottom:1px solid #2b1a2226; color:#2b1a22; font-size:16px; font-weight:800; } .g h2 small { font-size:13px; font-weight:700; color:#2b1a22; }
 .g button { display:flex; align-items:center; gap:6px; width:100%; min-height:40px; padding:4px 7px; border:2px solid transparent; border-bottom-color:var(--line); border-radius:0; text-align:left; font-size:14px; }
 .g button span:nth-child(2) { flex:1; min-width:0; } .g button small { color:var(--sub); }
 .lim { background:#f3d9f5 !important; }
@@ -139,15 +140,15 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
       <label class="check"><input id="official" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
       <button class="go" id="create">登録して図を作る</button>
     </div>
+    <details id="oldBox" class="edit"><summary>出場記録をまとめて取り込む</summary>
+      <label for="oldText">スプシで「年・月・日・相手・出場時間帯…」の行を選んでコピーし、ここに貼る。「日付,相手…」の形の文でも可。同じ試合は新しい内容に直ります</label>
+      <textarea id="oldText" placeholder="ここに貼り付け"></textarea>
+      <button class="go" id="oldImport">取り込む</button>
+    </details>
     <h2>試合一覧</h2>
     <select id="fFilter" class="edit" aria-label="試合を絞り込む"></select>
     <div id="fList"></div>
     <details class="edit"><summary>注目する選手を変える</summary><label>選手<select id="fPick"></select></label></details>
-    <details id="oldBox" class="edit"><summary>スプシの出場記録をまとめて取り込む</summary>
-      <label for="oldText">スプシで「年・月・日・相手・出場時間帯…」の行を選んでコピーし、ここに貼る。同じ試合は新しい内容に直ります</label>
-      <textarea id="oldText" placeholder="ここに貼り付け"></textarea>
-      <button class="go" id="oldImport">取り込む</button>
-    </details>
   </div>
 
   <section id="view" hidden>
@@ -175,13 +176,13 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <select id="fYear" aria-label="名簿の年度" hidden></select>
     <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add" class="edit">選手を追加</button></span></div>
     <div class="ink" aria-label="名前の色"><span class="g3">3年</span><span class="g2">2年</span><span class="g1">1年</span></div>
-    <div id="plist"></div>
   <details id="csvBox" class="edit">
     <summary>名簿をCSVで取り込む</summary>
     <label for="csv">見出し: 背番号, 名前, ふりがな, 学年, 区分, グループ, 限定参加, 基本ポジション。「年度」の列があれば、過去の名簿に入ります</label>
     <input id="csv" type="file" accept=".csv,text/csv">
     <button class="go" id="import">取り込む</button>
   </details>
+    <div id="plist"></div>
   <details id="yearBox" class="edit">
     <summary>新学年に切り替える</summary>
     <p id="yearText"></p>
