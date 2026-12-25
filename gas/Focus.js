@@ -65,12 +65,11 @@ function focus_(book, past) {
   });
   var who = now || last;
   if (!who) return { number: '', name: '', matches: [] };
-  var numberIn = function (m) {
+  var personIn = function (m) {
     var y = yearOf_(m.date);
-    var p = Object.prototype.hasOwnProperty.call(byYear, y) ? byYear[y] : now;
-    return p ? p.number : '';
+    return Object.prototype.hasOwnProperty.call(byYear, y) ? byYear[y] : now;
   };
-  var current = rosterYear_(past);
+  var numberIn = function (m) { var p = personIn(m); return p ? p.number : ''; };
   var names = {};
   readSlots_(book).forEach(function (s) { names[s.id] = s.name; });
   var lineups = {};
@@ -84,10 +83,7 @@ function focus_(book, past) {
   var goals = rows_(book, 'goals');
   var records = readRecords_(book);
 
-  return {
-    number: now ? now.number : '',
-    name: who.name,
-    matches: readMatches_(book).filter(numberIn).map(function (m) {
+  var matches = readMatches_(book).filter(numberIn).map(function (m) {
       var number = numberIn(m);
       var mine = function (x) { return x['試合ID'] === m.id && num_(x['背番号']) === number; };
       var slots = {};
@@ -95,14 +91,20 @@ function focus_(book, past) {
       var r = records.filter(mine)[0] || {};
       var a = appearance_(parseMessage_(m.readable), slots, number, Number(r['ハーフの長さ']) || 0);
       return {
-        id: m.id, number: number, year: yearOf_(m.date) || current, date: m.date, title: m.title, opponent: m.opponent,
-        slots: slots, status: a.status, played: a.played, events: a.events,
+        id: m.id, number: number, grade: String(gradeOf_(personIn(m).grade) || ''), date: m.date, title: m.title, opponent: m.opponent,
+        slots: slots, status: a.status, played: a.played, started: !!slots.first, full: a.status === 'フル出場', events: a.events,
         minutes: r['出場時間'] ? Number(r['出場時間']) : a.minutes, estimated: !r['出場時間'],
         goals: goals.filter(mine).length,
         half: r['ハーフの長さ'] || '', fixedMinutes: r['出場時間'] || '', assists: r['アシスト'] || '',
         rating: r['評価'] || '', good: r['良かったところ'] || '', next: r['次の課題'] || ''
       };
-    }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })
+  });
+
+  return {
+    number: now ? now.number : '',
+    name: who.name,
+    grade: String(gradeOf_(who.grade) || ''),
+    matches: matches.concat(readOld_(book, who, matches)).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })
   };
 }
 

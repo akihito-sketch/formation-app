@@ -397,7 +397,7 @@ test('新学年に切り替えても、過去の試合の名前は変わらな�
   assert.ok(g.call('apiLoad').players.every(p => p.saved === ''));
 
   // 注目選手は年度をまたいで続き、卒業しても番号を継いだ人に入れ替わらない
-  assert.deepEqual(g.call('apiLoad').focus.matches.map(m => [m.year, m.rating]), [[2027, ''], [2026, '4']]);
+  assert.deepEqual(g.call('apiLoad').focus.matches.map(m => [m.grade, m.rating]), [['3', ''], ['2', '4']]);
   g.today_ = () => '2028-04-02';
   g.call('apiNewYear', 2027);
   g.call('apiImportCsv', '背番号,名前,学年\n58,新人 三,1\n');
@@ -415,4 +415,28 @@ test('切り替えの途中で失敗したら、元のままにする', () => {
   sheet.getRange = real;
   assert.deepEqual([g.call('apiLoad').year, g.call('apiLoad').players.length], [2026, 13]);
   assert.equal(g.call('apiNewYear', 2026).year, 2027);
+});
+
+// ---- アプリより前の記録 ----
+test('前の記録を取り込み、学年ごとに出す', () => {
+  const g = named();
+  delete g.sheets['出場履歴'];
+  const csv = '学年,日付,相手,出場時間帯,ポジション,記録,リンク\n1,2025/5/3,A高校,3本目,,,https://example.com/x\n1,2025/11/2,B高校,フル出場？,左WG,GOOL!!\n' +
+    '2,2026/6/1,C高校,前半～後半途中まで,,アシスト\n2,2026/6/2,D高校,68:40～,,アシスト？\n2,2026/6/3,E高校,,,\n2,2026/12/25,森高校,前半,,\n2,あした,F高校,前半,,\n';
+  assert.throws(() => g.call('apiImportHistory', csv), /先に/);
+  g.call('apiSetFocus', '58');
+  assert.deepEqual(g.call('apiImportHistory', csv), { added: 6, same: 0, skipped: 1 });
+  assert.deepEqual(g.call('apiImportHistory', csv), { added: 0, same: 6, skipped: 1 });
+  g.call('apiCreate', NAME_TEXT, '2026-12-25');   // 履歴にもある試合。アプリの記録だけを出す
+  let f = g.call('apiLoad').focus;
+  assert.deepEqual(f.matches.map(m => [m.grade, m.status, m.goals, m.assists, m.started]), [
+    ['2', 'フル出場', 0, '', true], ['2', '未記入', 0, '', false], ['2', '途中出場', 0, '', false],
+    ['2', '先発・途中交代', 0, '1', true], ['1', 'フル出場', 1, '', true], ['1', '出場', 0, '', false]]);
+  assert.ok(!JSON.stringify(g.sheets['出場履歴'].v).includes('http'));
+  assert.equal(g.call('apiSetFocus', '43').focus.matches.length, 1);   // ほかの選手には混ざらない
+  g.call('apiSetFocus', '58');
+  g.today_ = () => '2027-04-01';
+  f = g.call('apiNewYear', 2026).focus;
+  assert.deepEqual([f.grade, f.matches.length], ['3', 6]);
+  assert.ok(!JSON.stringify(g.post(g.props.VIEW_KEY, 'apiLoad')).includes('A高校'));
 });

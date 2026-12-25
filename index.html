@@ -94,13 +94,18 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 
   <div id="focus" class="edit" hidden>
     <div id="fHead"></div>
-    <select id="fYear" aria-label="年度" hidden></select>
+    <select id="fGrade" aria-label="学年" hidden></select>
     <dl id="fSum"></dl>
     <p id="fPos"></p>
     <h2>試合ごとの記録</h2>
     <select id="fFilter" aria-label="試合を絞り込む"></select>
     <div id="fList"></div>
     <details><summary>注目する選手を変える</summary><label>選手<select id="fPick"></select></label></details>
+    <details id="oldBox"><summary>今までの出場記録を取り込む</summary>
+      <label for="oldCsv">CSVの見出し: 学年, 日付, 相手, 出場時間帯, ポジション, 記録</label>
+      <input id="oldCsv" type="file" accept=".csv,text/csv">
+      <button class="go" id="oldImport">取り込む</button>
+    </details>
   </div>
 
   <div id="match">
@@ -423,14 +428,21 @@ const openMatch = id => work('読み込み中…', async () => {
   show(r);
   $('newBox').open = $('pastBox').open = false;
 });
-$('import').onclick = () => work('取り込み中…', async () => {
-  const f = $('csv').files[0];
+async function readCsv(id) {
+  const f = $(id).files[0];
   if (!f) throw new Error('CSVファイルを選んでください');
   const buf = await f.arrayBuffer();
-  let text;
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
-  catch (e) { text = new TextDecoder('shift_jis').decode(buf); }
-  const r = await call('apiImportCsv', text);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { return new TextDecoder('shift_jis').decode(buf); }
+}
+$('oldImport').onclick = () => work('取り込み中…', async () => {
+  const r = await call('apiImportHistory', await readCsv('oldCsv'));
+  await loadList();
+  $('oldBox').open = false;
+  return `${r.added}試合を取り込みました` + (r.same ? `。登録済み${r.same}件` : '') + (r.skipped ? `。日付・相手・学年がなく飛ばした行${r.skipped}件` : '');
+});
+$('import').onclick = () => work('取り込み中…', async () => {
+  const r = await call('apiImportCsv', await readCsv('csv'));
   stale = true;
   await loadList();
   if (r.conflicts) throw new Error(`追加${r.added}人、更新${r.updated}人。背番号 ${r.conflicts.join('、')} は別の選手が使っているため取り込んでいません`);
@@ -481,7 +493,7 @@ $('yearDo').onclick = () => {
   if (!confirm($('yearText').textContent + '\n\n切り替えますか?')) return;
   work('切り替え中…', async () => {
     const d = await call('apiNewYear', all.year);
-    $('fYear').replaceChildren();   // 新しい年度から見せる
+    $('fGrade').replaceChildren();   // 新しい学年から見せる
     setAll(d);
     stale = true;
     $('yearBox').open = false;
@@ -582,16 +594,16 @@ function roleText(m) {
 const vsText = m => [m.date, m.title, m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
 
 const FILTERS = [
-  ['出ている試合だけ', m => m.played], ['先発した試合', m => m.slots.first], ['途中出場した試合', m => m.status === '途中出場'],
+  ['出ている試合だけ', m => m.played], ['先発した試合', m => m.started], ['途中出場した試合', m => m.status === '途中出場'],
   ['得点した試合', m => m.goals], ['すべての試合', () => true]
 ];
-$('fFilter').onchange = $('fYear').onchange = () => drawFocus();
+$('fFilter').onchange = $('fGrade').onchange = () => drawFocus();
 
 function drawFocus() {
   let f = all.focus;
   $('fPick').replaceChildren(...options([['', '選んでください'], ...all.players.filter(p => p.number).sort((a, b) => a.number - b.number).map(p => [p.number, p.number + ' ' + p.name])]));
   $('fPick').value = f ? f.number : '';
-  $('fSum').replaceChildren(); $('fList').replaceChildren(); $('fPos').textContent = ''; $('fYear').hidden = true;
+  $('fSum').replaceChildren(); $('fList').replaceChildren(); $('fPos').textContent = ''; $('fGrade').hidden = true;
   if (role !== 'edit') return;
   if (!f) { $('fHead').textContent = all.slots.length ? '窓口のコードが古いため表示できません。新しい gas_code.txt を貼り、「新バージョン」でデプロイしてください' : ''; return; }
   if (!f.number && !f.name) { $('fHead').textContent = '下の「注目する選手を変える」から選んでください'; return; }
@@ -599,20 +611,20 @@ function drawFocus() {
   $('fHead').textContent = (f.number + ' ' + (f.name || '名前なし')).trim() + ' ';
   if (p) $('fHead').append(el('small', [p.grade && p.grade + '年', p.line, groupOf(p), p.basic].filter(Boolean).join(' / ')));
 
-  // 年度が2つ以上になったら選べるようにする。最初は今の年度
-  const years = [...new Set([all.year, ...f.matches.map(m => m.year)])].sort((a, b) => b - a), y = $('fYear').value;
-  $('fYear').replaceChildren(...options([...years.map(v => [String(v), v + '年度']), ['*', '全部の年度']]));
-  $('fYear').value = y && [...$('fYear').options].some(o => o.value === y) ? y : String(all.year);
-  $('fYear').hidden = years.length < 2;
-  if ($('fYear').value !== '*') f = { ...f, matches: f.matches.filter(m => String(m.year) === $('fYear').value) };
+  // 学年が2つ以上になったら選べるようにする。最初は今の学年
+  const grades = [...new Set([f.grade, ...f.matches.map(m => m.grade)])].sort((a, b) => b - a), was = $('fGrade').value;
+  $('fGrade').replaceChildren(...options([...grades.map(g => [g, g ? g + '年生の記録' : '学年なし']), ['*', '全学年の記録']]));
+  $('fGrade').value = was && [...$('fGrade').options].some(o => o.value === was) ? was : f.grade;
+  $('fGrade').hidden = grades.length < 2;
+  if ($('fGrade').value !== '*') f = { ...f, matches: f.matches.filter(m => m.grade === $('fGrade').value) };
 
   const on = f.matches.filter(m => m.played);
   const sum = (ms, k) => ms.reduce((a, m) => a + Number(m[k] || 0), 0);
   const rated = f.matches.filter(m => m.rating), timed = on.filter(m => m.minutes !== null);
   const items = [
     ['出場 / 試合', on.length + ' / ' + f.matches.length],
-    ['先発', on.filter(m => m.slots.first).length],
-    ['フル出場', on.filter(m => m.status === 'フル出場').length],
+    ['先発', on.filter(m => m.started).length],
+    ['フル出場', on.filter(m => m.full).length],
     ['途中出場', on.filter(m => m.status === '途中出場').length],
     ['得点', sum(f.matches, 'goals')],
     ['アシスト', sum(f.matches, 'assists')],
@@ -634,12 +646,14 @@ function drawFocus() {
   $('fList').replaceChildren(...shown.map(m => {
     const c = el('div', '', 'fm' + (m.played ? '' : ' off'));
     c.append(el('span', m.status, 'st'), el('b', vsText(m) || m.id));
-    if (m.played) c.append(el('p', roleText(m)));
+    if (m.old) c.append(el('p', [m.time && '出場: ' + m.time, m.slots.old, m.note && '記録: ' + m.note].filter(Boolean).join('\n')));
+    else if (m.played) c.append(el('p', roleText(m)));
     const facts = [m.goals && '得点 ' + m.goals, Number(m.assists) && 'アシスト ' + m.assists,
       m.played && m.minutes !== null && (m.estimated ? '約' : '') + m.minutes + '分', m.rating && '評価 ' + '★'.repeat(m.rating)].filter(Boolean);
     if (facts.length) c.append(el('p', facts.join('　')));
     if (m.good) c.append(el('p', '良かった: ' + m.good));
     if (m.next) c.append(el('p', '課題: ' + m.next));
+    if (m.old) return c;
     const row = el('div', '', 'row'), w = el('button', '記録する'), v = el('button', '図を見る');
     w.onclick = () => openRec(m);
     v.onclick = () => { if (!busy) { stale = false; go('match'); openMatch(m.id); } };

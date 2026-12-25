@@ -7,7 +7,7 @@
 var API_ = {
   apiLoad: false, apiOpen: false,
   apiCreate: true, apiSwap: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
-  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true
+  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true
 };
 
 function doGet() {
@@ -40,7 +40,8 @@ function run_(fn, args, role) {
   var table = {
     apiLoad: apiLoad_, apiOpen: apiOpen_, apiCreate: apiCreate_, apiSwap: apiSwap_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
-    apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_
+    apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_,
+    apiImportHistory: apiImportHistory_
   };
   if (fn === 'apiLoad') args = [role];   // 送られてきた値は使わない
   return table[fn].apply(null, args);
