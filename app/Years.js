@@ -71,3 +71,54 @@ function apiNewYear_(fromYear) {
     return load_(book, 'edit');
   });
 }
+
+// 終わった年度の名簿を「過去の名簿」に入れる。今もいる選手とは、選手IDでつなぐ。
+// 同じ年度の同じ選手は新しい内容に直し、二重に入れない。
+function importPast_(head, rows) {
+  if (head.indexOf('名前') < 0) throw new Error('「名前」の見出しが必要です');
+  return withBook_(function (book) {
+    ensureSheets_(book);
+    var year = rosterYear_(readPast_(book));
+    var players = sheet_(book, 'players');
+    var past = sheet_(book, 'past');
+    var now = rows_(book, 'players');
+    var old = rows_(book, 'past');
+    var focus = focusPerson_(now.map(person_));
+    var result = { added: 0, updated: 0, skipped: 0, linked: 0, past: true };
+    var add = [];
+    // 名前が同じか、漢字の書き方だけが違う(背番号とふりがなが同じ)人
+    var find = function (list, v) {
+      var same = list.filter(function (p) { return nameKey_(p['名前']) === nameKey_(v['名前']); });
+      if (same.length > 1) same = same.filter(function (p) { return num_(p['背番号']) === num_(v['背番号']); });
+      return same[0] || list.filter(function (p) {
+        return num_(v['背番号']) && num_(p['背番号']) === num_(v['背番号']) && nameKey_(v['ふりがな']) && nameKey_(p['ふりがな']) === nameKey_(v['ふりがな']);
+      })[0];
+    };
+    rows.forEach(function (r) {
+      var v = {};
+      ['年度'].concat(EDITABLE_).forEach(function (h) { v[h] = head.indexOf(h) < 0 ? '' : (r[head.indexOf(h)] || '').trim(); });
+      if (!v['名前'] || !/^20\d\d$/.test(v['年度'])) { result.skipped++; return; }
+      if (Number(v['年度']) >= year) throw new Error(v['年度'] + '年度は今の名簿です。「年度」の列を外して取り込んでください');
+      v['背番号'] = num_(v['背番号']);
+      var inYear = function (p) { return p['年度'] === v['年度']; };
+      var had = find(old.filter(inYear), v);
+      if (had) {
+        EDITABLE_.forEach(function (h) { if (v[h] && had[h] !== v[h]) setCell_(past, had, h, v[h]); });
+        result.updated++;
+        return;
+      }
+      if (find(add.filter(inYear), v)) { result.skipped++; return; }
+      var here = find(now, v), other = here || find(old, v);
+      if (here) {
+        result.linked++;
+        if (!here['選手ID']) { here['選手ID'] = 'P' + newId_(); setCell_(players, here, '選手ID', here['選手ID']); }
+      }
+      v['選手ID'] = (other && other['選手ID']) || 'P' + newId_();
+      add.push(v);
+    });
+    appendPlayers_(past, add);
+    result.added = add.length;
+    if (focus && focus.row['選手ID']) saveSetting_('FOCUS_ID', focus.row['選手ID']);
+    return result;
+  });
+}

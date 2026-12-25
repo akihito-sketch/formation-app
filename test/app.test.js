@@ -546,3 +546,22 @@ test('写真の文字を名簿に照らし合わせ、怪しいものは確信�
   assert.equal(g.scanGroup_('ye11ow', [{ name: 'Blue' }, { name: 'Yellow' }]), 'Yellow');
   assert.equal(g.scanGroup_('山田', [{ name: 'Blue' }]), '');
 });
+
+test('去年の名簿を入れると、去年の試合はその名前で出て、今の選手とつながる', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  const now = g.call('apiLoad').players, name = n => now.find(p => p.number === n);
+  const csv = ['年度,背番号,名前,ふりがな,学年,区分', `2025,58,${name('58').name.replace(/ /g, '')},,1,MF`, `2025,48,別の字,${name('48').kana},1,DF`, '2025,80,卒業 生,そつぎょう せい,3,GK', '2025,,世話 係,せわ かかり,3,MG', ',1,年度 なし,,1,'].join('\n');
+  assert.deepEqual(g.call('apiImportCsv', csv), { added: 4, updated: 0, skipped: 1, linked: 2, past: true });
+  assert.deepEqual(g.call('apiImportCsv', csv), { added: 0, updated: 4, skipped: 1, linked: 0, past: true });
+  const d = g.call('apiLoad');
+  assert.deepEqual([d.year, d.players.length, d.past[2025].length], [2026, now.length, 4]);
+  const id = g.call('apiCreate', '10:00 連絡者 TRM vsA高校\n80.58.48.1.2.3.4.5.6.7.8', '2025-10-05').match.id;
+  assert.equal(player(g.call('apiOpen', id), '80').name, '卒業 生');
+  const f = g.call('apiLoad').focus;
+  assert.deepEqual([f.number, f.matches.length, f.matches[0].grade], ['58', 1, '1']);
+  assert.throws(() => g.call('apiImportCsv', '年度,名前\n2026,今年 人'), /今の名簿/);
+  g.today_ = () => '2027-04-02';   // 去年の名簿があっても、新学年に切り替えられる
+  const next = g.call('apiNewYear', 2026);
+  assert.deepEqual([next.year, Object.keys(next.past), next.focus.number, next.focus.matches.length], [2027, ['2025', '2026'], '58', 1]);
+});

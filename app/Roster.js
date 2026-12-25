@@ -118,6 +118,7 @@ function apiImportCsv_(text) {
   var rows = parseCsv_(text);
   var head = (rows.shift() || []).map(function (h) { return h.trim(); });
   if (head.indexOf('背番号') < 0 && head.indexOf('名前') < 0) throw new Error('1行目に「背番号」か「名前」の見出しが必要です');
+  if (head.indexOf('年度') >= 0) return importPast_(head, rows);
   var fields = EDITABLE_.filter(function (f) { return head.indexOf(f) >= 0 && f !== '背番号'; });
 
   return withBook_(function (book) {

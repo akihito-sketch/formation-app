@@ -71,7 +71,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
 .wide main,.wide #top > div { max-width:1100px; }
 .pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:6px; padding:7px 10px; border-radius:12px; box-shadow:0 1px 2px #0c1f1814; }
-.pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
+.pl:disabled { opacity:1; cursor:default; } .pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
 .tag { flex:none; width:32px; border-radius:4px; font-size:12px; font-weight:700; text-align:center; background:#e4e8e5; color:#17261d; }
 .GK { background:#d61f1f; color:#fff; } .DF { background:#9dc0e6; } .MF { background:#92d050; } .FW { background:#ffee33; }
 .chip { flex:none; border:1px solid #9aa79f; border-radius:99px; font-size:12px; padding:1px 8px; color:#17261d; }
@@ -172,12 +172,13 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   <div id="players" hidden>
     <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="グループで絞る"></select></div>
     <h2 id="yearNow"></h2>
+    <select id="fYear" aria-label="名簿の年度" hidden></select>
     <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add" class="edit">選手を追加</button></span></div>
     <div class="ink" aria-label="名前の色"><span class="g3">3年</span><span class="g2">2年</span><span class="g1">1年</span></div>
     <div id="plist"></div>
   <details id="csvBox" class="edit">
     <summary>名簿をCSVで取り込む</summary>
-    <label for="csv">見出し: 背番号, 名前, ふりがな, 学年, 区分, グループ, 限定参加, 基本ポジション</label>
+    <label for="csv">見出し: 背番号, 名前, ふりがな, 学年, 区分, グループ, 限定参加, 基本ポジション。「年度」の列があれば、過去の名簿に入ります</label>
     <input id="csv" type="file" accept=".csv,text/csv">
     <button class="go" id="import">取り込む</button>
   </details>
@@ -605,6 +606,7 @@ $('oldImport').onclick = () => work('取り込み中…', async () => {
 $('import').onclick = () => work('取り込み中…', async () => {
   const r = await call('apiImportCsv', await readCsv('csv'));
   await redraw();
+  if (r.past) return `過去の名簿に追加${r.added}人、更新${r.updated}人。今の選手とつながったのは${r.linked}人` + (r.skipped ? `、飛ばした行${r.skipped}件` : '');
   if (r.conflicts) throw new Error(`追加${r.added}人、更新${r.updated}人。背番号 ${r.conflicts.join('、')} は別の選手が使っているため取り込んでいません`);
   return `追加${r.added}人、更新${r.updated}人` + (r.skipped ? `、背番号がなく飛ばした行${r.skipped}件` : '');
 });
@@ -649,7 +651,11 @@ function setAll(d) {
 }
 function drawYear() {
   const n = g => all.players.filter(p => Number((p.grade.normalize('NFKC').match(/[1-3]/) || [0])[0]) === g).length;
-  $('yearNow').textContent = all.year ? all.year + '年度の名簿' : '';
+  const years = Object.keys(all.past || {}).sort((a, b) => b - a), was = $('fYear').value;
+  $('yearNow').textContent = all.year ? years.length ? '名簿の年度' : all.year + '年度の名簿' : '';
+  $('fYear').hidden = !years.length;
+  $('fYear').replaceChildren(...options([['', all.year + '年度(今)'], ...years.map(y => [y, y + '年度'])]));
+  $('fYear').value = years.includes(was) ? was : '';
   $('yearBar').hidden = !all.newYear;
   $('yearDo').hidden = !all.newYear;
   $('yearText').textContent = all.newYear
@@ -681,7 +687,7 @@ function options(pairs) {
 // 選手リスト
 const LINES = ['GK', 'DF', 'MF', 'FW'];
 const groupOf = p => all.groups.some(g => g.name === p.group) ? p.group : '';
-const lineTag = p => el('span', LINES.includes(p.line) ? p.line : '－', 'tag ' + (LINES.includes(p.line) ? p.line : ''));
+const lineTag = p => el('span', LINES.includes(p.line) || p.line === 'MG' ? p.line : '－', 'tag ' + (LINES.includes(p.line) ? p.line : ''));
 const ref = p => ({ row: p.row, number: p.number, name: p.name });
 const flat = s => s.normalize('NFKC').replace(/\s/g, '').toLowerCase();
 
@@ -693,7 +699,9 @@ function shirt(number, keeper) {
 }
 function drawPlayers() {
   const q = flat($('q').value), g = $('fGroup').value;
-  const hit = all.players.filter(p => (g === '*' || groupOf(p) === g) &&
+  const year = $('fYear').value, list = year ? all.past[year] : all.players;
+  $('add').hidden = $('csvBox').hidden = $('yearBox').hidden = !!year;
+  const hit = list.filter(p => (g === '*' || groupOf(p) === g) &&
     (!q || (/^\d+$/.test(q) ? p.number === String(Number(q)) : flat(p.name + p.kana).includes(q))))
     .sort((a, b) => (a.number || 9999) - (b.number || 9999));
   $('count').textContent = hit.length + '人';
@@ -704,10 +712,10 @@ function drawPlayers() {
     const group = el('span', groupOf(p) || '未分類', 'chip');
     group.style.background = (all.groups.find(x => x.name === p.group) || { color: '#fff' }).color;
     b.append(shirt(p.number, p.line === 'GK'), lineTag(p), nm, group);
-    b.onclick = () => openEdit(p);
+    if (year) { b.disabled = true; if (!p.group) group.remove(); } else b.onclick = () => openEdit(p);
     return b;
   }));
-  if (!hit.length) $('plist').append(el('p', all.players.length ? '見つかりません' : 'まだ選手がいません。追加するか、CSVで取り込んでください'));
+  if (!hit.length) $('plist').append(el('p', list.length ? '見つかりません' : 'まだ選手がいません。追加するか、CSVで取り込んでください'));
 }
 function openEdit(p) {
   editing = p;
@@ -750,7 +758,7 @@ $('form').onsubmit = async e => {
 };
 $('cancel').onclick = () => $('edit').close();
 $('add').onclick = () => openEdit(null);
-$('q').oninput = $('fGroup').onchange = drawPlayers;
+$('q').oninput = $('fYear').onchange = $('fGroup').onchange = drawPlayers;
 
 // 注目選手の活躍
 // 開いている試合での注目選手の番号。その年度にいなければ空

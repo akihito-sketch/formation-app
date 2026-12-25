@@ -50,6 +50,7 @@ function load_(book, role) {
     newYear: yearOf_(today_()) > year,   // 新学年への切り替えを待っているか
     title: book.getName(),
     players: publicPlayers_(readRoster_(book)),
+    past: Object.keys(past).reduce(function (o, y) { o[y] = publicPlayers_(past[y]); return o; }, {}),
     groups: readGroups_(book),
     history: readHistory_(book),
     slots: readSlots_(book),
