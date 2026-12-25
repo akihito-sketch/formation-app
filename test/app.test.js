@@ -168,7 +168,7 @@ test('前の版のシートは、setupで列が増えてデータが残る', () 
   g.setup();
   const p = g.call('apiMoveGroup', [{ row: 2, number: '80', name: '見本 甲' }], 'Blue').players[0];
   assert.deepEqual([p.basic, p.saved, p.group], ['GK', 'CF', 'Blue']);
-  assert.equal(g.sheets['選手'].v[0].length, 9);
+  assert.equal(g.sheets['選手'].v[0].length, 10);
 });
 
 test('グループの変更は、移動・編集・CSVのどれでも履歴に残る', () => {
@@ -195,44 +195,63 @@ test('タイトルはスプレッドシートの名前になる', () => {
   assert.equal(g.call('apiLoad').title, '新しい名前');
 });
 
-test('共有していない人は、どの操作もできない', () => {
+test('合言葉がないと、どの操作もデータを返さない', () => {
   const g = app();
-  g.as('stranger@example.com');
-  for (const fn of Object.keys(g.API_)) assert.throws(() => g.request(fn, 'M1'), /開けません/);
-  assert.equal(g.doGet().title, '試合記録');
-});
-
-test('「自分として実行」で公開してしまっても、データを返さない', () => {
-  const g = app();
-  for (const active of ['', 'stranger@example.com']) {
-    g.user = { active, effective: 'owner@example.com' };
-    for (const fn of Object.keys(g.API_)) assert.throws(() => g.request(fn, 'M1'), /公開の設定が違う/);
-    assert.equal(g.doGet().title, '試合記録');
+  for (const key of ['', undefined, null, 'wrong-wrong', g.props.EDIT_KEY.slice(0, 11), {}, ['x']]) {
+    for (const fn of Object.keys(g.API_)) {
+      delete g.props.FAILS;
+      const r = g.post(key, fn, 'M1');
+      assert.equal(r.ok, false);
+      assert.equal(r.code, 'bad_key');
+      assert.equal(r.value, undefined);
+    }
   }
+  g.props.EDIT_KEY = '';
+  delete g.props.VIEW_KEY;
+  delete g.props.FAILS;
+  assert.equal(g.post('', 'apiLoad').code, 'bad_key');
+  assert.equal(g.post('　 ', 'apiLoad').code, 'bad_key');
+  g.props.EDIT_KEY = '7';
+  assert.equal(g.post('7', 'apiLoad').role, 'edit');
 });
 
-
-test('閲覧者は見るだけで、変更できない', () => {
+test('短い合言葉で入れ、まちがいが続くと正しい合言葉でも止まる', () => {
   const g = app();
-  g.shared['viewer@example.com'] = 'view';
-  g.as('viewer@example.com');
-  assert.equal(g.request('apiLoad').role, 'view');
-  for (const fn of Object.keys(g.API_).filter(k => g.API_[k])) assert.throws(() => g.request(fn), /見るだけ/);
-  for (const fn of ['setup', 'constructor', 'book_', 'toString']) assert.throws(() => g.request(fn), /知らない操作/);
+  g.props.EDIT_KEY = 'abc123';
+  assert.equal(g.post('abc123', 'apiLoad').role, 'edit');
+  for (let i = 0; i < 10; i++) assert.equal(g.post('zzz' + (100 + i), 'apiLoad').code, 'bad_key');
+  for (const key of ['abc123', 'zzz999', g.props.VIEW_KEY]) {
+    const r = g.post(key, 'apiLoad');
+    assert.equal(r.code, 'locked');
+    assert.equal(r.value, undefined);
+  }
+  g.props.FAILS = JSON.stringify({ since: Date.now() - 3601000, count: 10 });
+  assert.equal(g.post('abc123', 'apiLoad').role, 'edit');
 });
 
-test('setupは前の版の合言葉を消す', () => {
+test('見るだけの合言葉では変更できない', () => {
+  const g = app();
+  assert.equal(g.post(g.props.VIEW_KEY, 'apiLoad').role, 'view');
+  for (const fn of Object.keys(g.API_).filter(k => g.API_[k])) assert.match(g.post(g.props.VIEW_KEY, fn).error, /見るだけ/);
+  for (const fn of ['setup', 'constructor', 'book_', 'toString']) assert.match(g.post(g.props.EDIT_KEY, fn).error, /知らない操作/);
+});
+
+test('setupは合言葉を作り、2回目は変えない', () => {
   const g = load();
-  Object.assign(g.props, { EDIT_KEY: 'a', VIEW_KEY: 'b', FAILS: '{}' });
   g.setup();
-  assert.deepEqual(Object.keys(g.props), ['SPREADSHEET_ID']);
+  const { EDIT_KEY, VIEW_KEY } = g.props;
+  assert.match(EDIT_KEY, /^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/);
+  assert.notEqual(EDIT_KEY, VIEW_KEY);
+  g.setup();
+  assert.deepEqual([g.props.EDIT_KEY, g.props.VIEW_KEY], [EDIT_KEY, VIEW_KEY]);
 });
 
-test('画面から呼べる関数を増やさない', () => {
+test('窓口は画面を返さず、外から呼べる関数を増やさない', () => {
   const src = fs.readdirSync(path.join(__dirname, '../gas')).filter(f => f.endsWith('.js'))
     .map(f => fs.readFileSync(path.join(__dirname, '../gas', f), 'utf8')).join('\n');
+  assert.ok(!/HtmlService\./.test(src));
   const open = [...src.matchAll(/^function (\w+)/gm)].map(m => m[1]).filter(n => !n.endsWith('_'));
-  assert.deepEqual(open.sort(), ['apiCall', 'doGet', 'setup']);
+  assert.deepEqual(open.sort(), ['doGet', 'doPost', 'setup']);
 });
 
 const focusOf = (g, n) => g.call('apiSetFocus', n).focus.matches[0];
@@ -250,7 +269,9 @@ test('注目選手の出場をまとめる', () => {
   m = focusOf(g, '43');
   assert.deepEqual([m.status, m.minutes, m.goals], ['フル出場', 70, 1]);
   assert.equal(focusOf(g, '48').status, '先発・途中交代');   // ハーフタイムで交代
+  g.call('apiSavePlayer', null, { 背番号: '99', 名前: '見本 控' });
   assert.deepEqual([focusOf(g, '99').status, focusOf(g, '99').played], ['出場なし', false]);
+  assert.throws(() => focusOf(g, '98'), /名簿にありません/);
 });
 
 test('個人の記録は上書きされ、行が増えない', () => {
@@ -266,15 +287,132 @@ test('個人の記録は上書きされ、行が増えない', () => {
   assert.throws(() => g.call('apiSaveRecord', 'Mない', '43', {}), /見つかりません/);
 });
 
-test('閲覧者の画面には、注目選手の番号も記録も返さない', () => {
+test('見るだけの合言葉には、注目選手の番号も記録も返さない', () => {
   const g = app();
   const id = g.call('apiCreate', EXAMPLE, '2026-12-25').match.id;
   g.call('apiSetFocus', '43');
   g.call('apiSaveRecord', id, '43', { 良かったところ: 'ひみつのメモ' });
-  g.shared['viewer@example.com'] = 'view';
-  g.as('viewer@example.com');
-  for (const r of [g.request('apiLoad'), g.request('apiLoad', 'edit'), g.request('apiOpen', id)]) {
-    assert.ok(!r.value.focus);
+  for (const args of [[], ['edit'], ['edit', 'edit']]) {
+    const r = g.post(g.props.VIEW_KEY, 'apiLoad', ...args);
+    assert.equal(r.value.focus, null);
     assert.ok(!JSON.stringify(r).includes('ひみつ'));
   }
+  assert.ok(!JSON.stringify(g.post(g.props.VIEW_KEY, 'apiOpen', id)).includes('ひみつ'));
+});
+
+// ---- 名前の中継と公式戦の番号 ----
+const NAMED = [['80', '山田 花', 'やまだ はな', 3], ['58', '髙木 空', 'たかぎ そら', 2], ['33', '清水 凛', 'しみず りん', 2], ['42', '林 桃', 'はやし もも', 1],
+  ['34', '森 葵', 'もり あおい', 1], ['48', '小川 結', 'おがわ ゆい', 2], ['39', '石井 楓', 'いしい かえで', 3], ['18', '原 澪', 'はら みお', 2],
+  ['43', '佐藤 光', 'さとう ひかり', 1], ['96', '佐藤 咲', 'さとう さき', 2], ['37', '長谷川 蘭', 'はせがわ らん', 1], ['27', '岡 詩', 'おか うた', 1], ['54', '中村 紬', 'なかむら つむぎ', 2]];
+function named() {
+  const g = load(); g.setup();
+  g.call('apiImportCsv', '背番号,名前,ふりがな,学年\n' + NAMED.map(r => r.join(',')).join('\n'));
+  return g;
+}
+const NAME_TEXT = `11:47 清水 準決勝 vs森高校
+やまだ、高木、シミズ、林、森、小川
+石井.原.佐藤①.佐藤咲.ハセガワ
+12:16 清水 前半終了 0-0
+12:21 清水 後半開始
+12:29 清水 得点 ひかり
+12:35 清水 がんばれ！
+12:39 清水 in 岡
+out はやし`;
+
+test('漢字・ひらがな・カタカナの名前の中継を読む', () => {
+  const g = named();
+  const v = g.call('apiCreate', NAME_TEXT, '2026-12-25');
+  assert.ok(!v.need, JSON.stringify(v.need));
+  assert.deepEqual(v.stages.first.map(a => a.number).sort(), ['18', '33', '34', '37', '39', '42', '43', '48', '58', '80', '96']);
+  assert.equal(v.match.opponent, '森高校');   // 相手の名前と連絡者は選手にしない
+  assert.deepEqual(v.goals, [{ time: '12:29', number: '43' }]);
+  assert.deepEqual(v.subs.map(s => [s.in, s.out]), [[['27'], ['42']]]);
+  assert.ok(!v.warnings.join().includes('11人'));
+  assert.equal(g.call('apiCreate', NAME_TEXT, '2026-12-25').match.id, v.match.id);
+});
+
+test('決められない名前は保存せずに聞き、次からは前の答えを出す', () => {
+  const g = named();
+  const text = NAME_TEXT.replace('佐藤①', '佐藤').replace('ハセガワ', 'らんちん');
+  const r = g.call('apiCreate', text, '2026-12-25');
+  assert.deepEqual(r.need.map(n => [n.token, n.hits.sort(), n.pick]), [['佐藤', ['43', '96'], ''], ['らんちん', [], '']]);
+  assert.equal(g.call('apiLoad').matches.length, 0);
+  const map = { [r.need[0].key]: '43', [r.need[1].key]: '37' };
+  assert.ok(g.call('apiCreate', text, '2026-12-25', { map }).match);
+  const again = g.call('apiCreate', text, '2026-12-26');
+  assert.deepEqual(again.need.map(n => n.pick), ['43', '37']);
+  assert.throws(() => g.call('apiCreate', text, '2026-12-26', { map: { ...map, [r.need[0].key]: '999' } }), /名簿にありません/);
+});
+
+test('公式戦の番号を、いつもの背番号に読み替える', () => {
+  const g = named();
+  const text = '10:00 連絡者 決勝 vsA高校\n1.2.3.4.5.6.7.8.9.10.11\n10:40 連絡者 前半終了 1-0\n10:50 連絡者 後半開始\n11:00 連絡者 9番ゴール！2-0\n11:05 連絡者 in 12 out 2';
+  const r = g.call('apiCreate', text, '2026-12-25', { official: true });
+  assert.equal(r.need.length, 12);
+  const map = Object.fromEntries(r.need.map((n, i) => [n.key, NAMED[Number(n.token) - 1][0]]));
+  assert.throws(() => g.call('apiCreate', text, '2026-12-25', { official: true, map: { ...map, '番号:1': '58' } }), /同じ選手/);
+  const v = g.call('apiCreate', text, '2026-12-25', { official: true, map });
+  assert.deepEqual(v.goals, [{ time: '11:00', number: '43' }]);
+  assert.deepEqual([v.subs[0].in, v.subs[0].out], [['27'], ['58']]);
+  const next = g.call('apiCreate', text, '2026-12-27', { official: true });
+  assert.ok(next.need.every(n => n.pick === map[n.key]));
+  const focus = g.call('apiSetFocus', '58').focus.matches[0];
+  assert.deepEqual([focus.status, focus.slots.first !== ''], ['先発・途中交代', true]);
+});
+
+test('番号だけの文面は、読み替えの前後で変わらない', () => {
+  const g = app();
+  const players = g.readPlayers_(g.book);
+  assert.equal(g.translate_(EXAMPLE, players, {}).text, g.normalizeText_(EXAMPLE));
+});
+
+// ---- 新学年 ----
+test('新学年に切り替えても、過去の試合の名前は変わらない', () => {
+  const g = named();
+  delete g.sheets['過去の名簿'];
+  const old = g.call('apiCreate', NAME_TEXT, '2027-03-20').match.id;
+  g.call('apiSetFocus', '58');
+  g.call('apiSaveRecord', old, '58', { 評価: '4' });
+  g.today_ = () => '2027-03-31';
+  assert.equal(g.call('apiLoad').newYear, false);
+  assert.throws(() => g.call('apiNewYear', 2026), /4月1日/);
+  g.today_ = () => '2027-04-01';
+  assert.equal(g.call('apiLoad').newYear, true);
+  const d = g.call('apiNewYear', 2026);
+  assert.deepEqual([d.year, d.newYear, d.players.length], [2027, false, 11]);
+  assert.deepEqual(['58', '43'].map(n => d.players.find(p => p.number === n).grade), ['3', '2']);   // 背番号はそのまま
+  assert.ok(!d.players.some(p => p.number === '80'));
+  assert.throws(() => g.call('apiNewYear', 2026), /もう切り替わって/);
+
+  // 卒業した人の番号を新入生が使う
+  assert.equal(g.call('apiImportCsv', '背番号,名前,学年\n80,新人 一,1\n58,別人 二,1\n').conflicts[0], '58');
+  assert.equal(player(g.call('apiOpen', old), '80').name, '山田 花');
+  assert.equal(player(g.call('apiOpen', old), '58').grade, '2');
+  const now = g.call('apiCreate', '10:00 連絡者 TRM vsB高校\n80.58.33.42.34.48.18.43.96.37.27', '2027-04-10');
+  assert.equal(player(now, '80').name, '新人 一');
+
+  // 過去の試合を直しても、今の保存ポジションは変わらない
+  const s = g.call('apiSwap', old, 'first', { slotId: 'GK', number: at(g.call('apiOpen', old).stages.first, 'GK').number }, { slotId: 'CF', number: at(g.call('apiOpen', old).stages.first, 'CF').number }, null);
+  assert.ok(s.match);
+  assert.ok(g.call('apiLoad').players.every(p => p.saved === ''));
+
+  // 注目選手は年度をまたいで続き、卒業しても番号を継いだ人に入れ替わらない
+  assert.deepEqual(g.call('apiLoad').focus.matches.map(m => [m.year, m.rating]), [[2027, ''], [2026, '4']]);
+  g.today_ = () => '2028-04-02';
+  g.call('apiNewYear', 2027);
+  g.call('apiImportCsv', '背番号,名前,学年\n58,新人 三,1\n');
+  const f = g.call('apiLoad').focus;
+  assert.deepEqual([f.number, f.name, f.matches.length], ['', '髙木 空', 2]);
+  assert.equal(g.call('apiSetFocus', '80').focus.matches.length, 1);   // 途中から入った人に、前の年度の試合は出ない
+});
+
+test('切り替えの途中で失敗したら、元のままにする', () => {
+  const g = named();
+  g.today_ = () => '2027-04-01';
+  const sheet = g.sheets['選手'], real = sheet.getRange.bind(sheet);
+  sheet.getRange = (r, c, n, w) => { const x = real(r, c, n, w); if (r === 2 && n > 1) x.setValues = () => { throw new Error('失敗'); }; return x; };
+  assert.throws(() => g.call('apiNewYear', 2026), /失敗/);
+  sheet.getRange = real;
+  assert.deepEqual([g.call('apiLoad').year, g.call('apiLoad').players.length], [2026, 13]);
+  assert.equal(g.call('apiNewYear', 2026).year, 2027);
 });

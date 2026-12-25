@@ -1,9 +1,13 @@
-// 注目選手の出場と活躍。編集者にだけ返す。ただし閲覧者も、スプシを直接開けば「個人記録」シートは見られる。
+// 注目選手の出場と活躍。変更できる合言葉の人にだけ返す(見るだけの人には、選手の番号も記録も送らない)。
 
 var DEFAULT_FOCUS_ = '';   // 公開リポジトリには書かない。スクリプト プロパティの FOCUS_NUMBER が優先
 
-function focusNumber_() {
-  return num_(PropertiesService.getScriptProperties().getProperty('FOCUS_NUMBER') || DEFAULT_FOCUS_);
+// 注目選手を名簿から探す。年度をまたぐと番号が別の人のものになるため、選手IDが決まっていればIDで探す。
+function focusPerson_(people) {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('FOCUS_ID') || '';
+  var number = num_(props.getProperty('FOCUS_NUMBER') || DEFAULT_FOCUS_);
+  return people.filter(function (p) { return id ? p.id === id : number && p.number === number; })[0] || null;
 }
 
 function minutesBetween_(a, b) {
@@ -50,9 +54,23 @@ function readRecords_(book) {
   return book.getSheetByName(SHEETS_.records.name) ? rows_(book, 'records') : [];
 }
 
-function focus_(book) {
-  var number = focusNumber_();
-  if (!number) return { number: '', matches: [] };
+// 卒業した選手なら number は空で、名前と過去の試合だけが残る
+function focus_(book, past) {
+  var now = focusPerson_(readRoster_(book));
+  var byYear = {};
+  var last = null;
+  Object.keys(past).sort().forEach(function (y) {
+    byYear[y] = now && !now.id ? null : focusPerson_(past[y]);   // IDのない選手は切り替え後に入った人
+    last = byYear[y] || last;
+  });
+  var who = now || last;
+  if (!who) return { number: '', name: '', matches: [] };
+  var numberIn = function (m) {
+    var y = yearOf_(m.date);
+    var p = Object.prototype.hasOwnProperty.call(byYear, y) ? byYear[y] : now;
+    return p ? p.number : '';
+  };
+  var current = rosterYear_(past);
   var names = {};
   readSlots_(book).forEach(function (s) { names[s.id] = s.name; });
   var lineups = {};
@@ -60,23 +78,27 @@ function focus_(book) {
     var m = lineups[r['試合ID']] = lineups[r['試合ID']] || {};
     var key = Object.keys(STAGE_NAMES_).filter(function (k) { return STAGE_NAMES_[k] === r['区分']; })[0];
     if (!key) return;
-    if (m[key] === undefined) m[key] = '';
-    if (num_(r['背番号']) === number) m[key] = names[r['枠ID']] || r['枠ID'];
+    if (m[key] === undefined) m[key] = {};
+    if (num_(r['背番号'])) (m[key] = m[key] || {})[num_(r['背番号'])] = names[r['枠ID']] || r['枠ID'];
   });
-  var goals = rows_(book, 'goals').filter(function (r) { return num_(r['背番号']) === number; });
-  var records = readRecords_(book).filter(function (r) { return num_(r['背番号']) === number; });
+  var goals = rows_(book, 'goals');
+  var records = readRecords_(book);
 
   return {
-    number: number,
-    matches: readMatches_(book).map(function (m) {
-      var slots = lineups[m.id] || {};
-      var r = records.filter(function (x) { return x['試合ID'] === m.id; })[0] || {};
-      var a = appearance_(parseMessage_(m.text), slots, number, Number(r['ハーフの長さ']) || 0);
+    number: now ? now.number : '',
+    name: who.name,
+    matches: readMatches_(book).filter(numberIn).map(function (m) {
+      var number = numberIn(m);
+      var mine = function (x) { return x['試合ID'] === m.id && num_(x['背番号']) === number; };
+      var slots = {};
+      Object.keys(lineups[m.id] || {}).forEach(function (k) { slots[k] = lineups[m.id][k][number] || ''; });
+      var r = records.filter(mine)[0] || {};
+      var a = appearance_(parseMessage_(m.readable), slots, number, Number(r['ハーフの長さ']) || 0);
       return {
-        id: m.id, date: m.date, title: m.title, opponent: m.opponent,
+        id: m.id, number: number, year: yearOf_(m.date) || current, date: m.date, title: m.title, opponent: m.opponent,
         slots: slots, status: a.status, played: a.played, events: a.events,
         minutes: r['出場時間'] ? Number(r['出場時間']) : a.minutes, estimated: !r['出場時間'],
-        goals: goals.filter(function (g) { return g['試合ID'] === m.id; }).length,
+        goals: goals.filter(mine).length,
         half: r['ハーフの長さ'] || '', fixedMinutes: r['出場時間'] || '', assists: r['アシスト'] || '',
         rating: r['評価'] || '', good: r['良かったところ'] || '', next: r['次の課題'] || ''
       };
@@ -88,7 +110,12 @@ function apiSetFocus_(number) {
   var n = num_(number);
   if (!n) throw new Error('選手を選んでください');
   return withLock_(function (book) {
-    PropertiesService.getScriptProperties().setProperty('FOCUS_NUMBER', n);
+    var p = readPlayers_(book).filter(function (x) { return x.number === n; })[0];
+    if (!p) throw new Error('選んだ選手が名簿にありません');
+    var props = PropertiesService.getScriptProperties();
+    props.setProperty('FOCUS_NUMBER', n);
+    if (p.id) props.setProperty('FOCUS_ID', p.id);
+    else props.deleteProperty('FOCUS_ID');
     return load_(book, 'edit');
   });
 }

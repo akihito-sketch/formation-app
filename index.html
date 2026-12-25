@@ -2,7 +2,13 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<base target="_top">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14613a">
+<meta name="robots" content="noindex,nofollow">
+<title>試合記録</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root { --ink:#17261d; --sub:#5a6b61; --line:#d5ddd7; --bg:#f3f6f4; --go:#14613a; --warn:#8a4b00; }
 * { box-sizing:border-box; }
@@ -54,15 +60,16 @@ dialog { border:0; border-radius:12px; width:min(94vw,460px); padding:16px; colo
 dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; min-height:44px; } .check input { width:22px; height:22px; }
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
-body.view .edit { display:none !important; }
+#login { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; } #login p { margin:4px 0; font-size:14px; color:var(--sub); }
+#logout { margin-top:28px; font-size:13px; color:var(--sub); } body.view .edit { display:none !important; }
 #nav button { padding:8px 2px; font-size:14px; white-space:nowrap; }
 #fHead { font-size:20px; font-weight:700; } #fHead small { font-size:14px; font-weight:400; color:var(--sub); }
 #fSum { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; } #fSum div { display:flex; flex-direction:column-reverse; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 4px; text-align:center; }
 #fSum dt { font-size:12px; color:var(--sub); } #fSum dd { margin:0; font-size:20px; font-weight:700; } #fPos { font-size:14px; margin:8px 0; }
 .fm { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; } .fm p { margin:4px 0; font-size:14px; overflow-wrap:anywhere; white-space:pre-line; } .fm.off { background:transparent; }
 .fm .st { float:right; border-radius:99px; padding:1px 10px; font-size:13px; font-weight:700; background:#dcebe1; } .fm.off .st { background:#e4e8e5; font-weight:400; }
-.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #recErr { color:#7d1a10; margin:6px 0; }
-#mine { background:#e8f0ff; border-radius:8px; padding:8px 12px; font-size:14px; margin:8px 0; } .me { border-color:#1c5fd4; box-shadow:0 0 0 2px #1c5fd4; }
+.fm .row { margin-top:8px; } .fm button { font-size:14px; } #fList { margin-top:8px; } #rec textarea { min-height:76px; } #whoErr, #recErr { color:#7d1a10; margin:6px 0; }
+#yearBar { background:#fff3d6; border-radius:8px; padding:8px 12px; margin:8px 0; } #mine { background:#e8f0ff; border-radius:8px; padding:8px 12px; font-size:14px; margin:8px 0; } .me { border-color:#1c5fd4; box-shadow:0 0 0 2px #1c5fd4; }
 ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 </style>
 </head>
@@ -71,13 +78,23 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   <h1 id="appTitle">試合記録</h1>
   <div id="msg" role="status" hidden></div>
 
+  <form id="login" hidden>
+    <b>はじめに合言葉を入れてください</b>
+    <p>この端末で1回入れれば、次からは要りません。合言葉はこの端末の中にだけ保存されます。</p>
+    <label id="urlBox">窓口のURL<input id="apiUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>合言葉<input id="key" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+    <button class="go">はじめる</button>
+  </form>
+
   <div id="app" hidden>
+  <div id="yearBar" class="edit" hidden><b>4月になりました。</b>名簿を新学年に切り替えてください <button id="yearGo">切り替えへ</button></div>
   <nav class="tabs" id="nav" aria-label="画面">
     <button data-page="focus" class="edit">活躍</button><button data-page="match">試合</button><button data-page="players">選手名簿</button><button data-page="groups">グループ分け</button>
   </nav>
 
   <div id="focus" class="edit" hidden>
     <div id="fHead"></div>
+    <select id="fYear" aria-label="年度" hidden></select>
     <dl id="fSum"></dl>
     <p id="fPos"></p>
     <h2>試合ごとの記録</h2>
@@ -92,6 +109,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <summary>文面から作る</summary>
     <label for="date">試合日</label><input id="date" type="date">
     <label for="text">LINEの文面</label><textarea id="text" placeholder="ここに貼り付け"></textarea>
+    <label class="check"><input id="official" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
     <button class="go" id="create">作成</button>
   </details>
 
@@ -116,6 +134,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 
   <div id="players" hidden>
     <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="グループで絞る"></select></div>
+    <h2 id="yearNow"></h2>
     <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add" class="edit">選手を追加</button></span></div>
     <div id="plist"></div>
   <details id="csvBox" class="edit">
@@ -123,6 +142,11 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label for="csv">見出し: 背番号, 名前, ふりがな, 学年, 区分, グループ, 限定参加, 基本ポジション</label>
     <input id="csv" type="file" accept=".csv,text/csv">
     <button class="go" id="import">取り込む</button>
+  </details>
+  <details id="yearBox" class="edit">
+    <summary>新学年に切り替える</summary>
+    <p id="yearText"></p>
+    <button class="go" id="yearDo">切り替える</button>
   </details>
   </div>
 
@@ -138,6 +162,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     </details>
   </div>
 
+  <button id="logout">この端末から合言葉を消す</button>
   </div>
 
   <dialog id="edit"><form method="dialog" id="form">
@@ -153,6 +178,13 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div id="editHist" hidden><b>グループの履歴</b><ul></ul></div>
     <p id="editErr" role="alert"></p>
     <div class="row"><button type="button" id="cancel">やめる</button><button class="go edit" id="save" type="submit">保存</button></div>
+  </form></dialog>
+  <dialog id="who"><form method="dialog" id="whoForm">
+    <h2>だれのことか選んでください</h2>
+    <p id="whoNote"></p>
+    <div id="whoList"></div>
+    <p id="whoErr" role="alert"></p>
+    <div class="row"><button type="button" id="whoCancel">やめる</button><button class="go" id="whoSave" type="submit">この選手で作成</button></div>
   </form></dialog>
   <dialog id="rec"><form method="dialog" id="recForm">
     <h2 id="recTitle"></h2>
@@ -172,15 +204,58 @@ const STAGES = { first: '前半', second: '後半', after: '交代後' };
 let data = null, stage = 'first', picked = null, history = [], busy = false;
 let all = { players: [], groups: [], slots: [], matches: [], history: [], focus: null }, focusStale = false, histMax = 50, chosen = new Set(), editing = null, stale = false;
 
+// 窓口(GAS)のURL。合言葉がないとデータは返らない。合言葉はここに書かない。
+const API_URL = '';
+const LS = { key: 'fmt_key', url: 'fmt_url', cache: 'fmt_cache' };
+const apiUrl = () => API_URL || localStorage.getItem(LS.url) || '';
 let role = 'view', opened = false;
 
-const call = (fn, ...args) => new Promise((ok, ng) => google.script.run
-  .withSuccessHandler(r => {
-    role = r.role;
-    document.body.classList.toggle('view', role !== 'edit');
-    ok(r.value);
-  })
-  .withFailureHandler(ng).apiCall(fn, args));
+async function call(fn, ...args) {
+  let r;
+  try {
+    const res = await fetch(apiUrl(), { method: 'POST', body: JSON.stringify({ key: localStorage.getItem(LS.key), fn, args }) });
+    r = JSON.parse(await res.text());
+  } catch (e) {
+    throw new Error(navigator.onLine ? '窓口(GAS)につながりません。続くときは窓口のデプロイを確認してください' : '電波を確認して、もう一度試してください');
+  }
+  if (r.code === 'bad_key') forget();
+  if (!r.ok) throw new Error(r.error);
+  role = r.role;
+  document.body.classList.toggle('view', role !== 'edit');
+  return r.value;
+}
+// 合言葉と、保存してある名簿を端末から消す
+function forget() {
+  localStorage.removeItem(LS.key);
+  localStorage.removeItem(LS.cache);
+  data = null; history = []; opened = false;
+  $('view').hidden = true;
+  setAll({ title: '試合記録', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
+  screen();
+}
+function screen() {
+  const inside = !!localStorage.getItem(LS.key) && !!apiUrl();
+  $('login').hidden = inside;
+  $('app').hidden = !inside;
+  $('urlBox').hidden = !!API_URL;
+  $('apiUrl').value = localStorage.getItem(LS.url) || '';
+}
+$('login').onsubmit = e => {
+  e.preventDefault();
+  const url = $('apiUrl').value.trim();
+  if (!API_URL) {
+    if (!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(url)) return say('窓口のURLの形が違います。/exec で終わるURLを入れてください', true);
+    localStorage.setItem(LS.url, url);
+  }
+  localStorage.setItem(LS.key, $('key').value.trim());
+  work('確認中…', async () => {
+    try { await loadList(); }
+    catch (err) { forget(); throw err; }
+    $('key').value = '';
+    screen();
+  });
+};
+$('logout').onclick = () => { if (confirm('この端末から合言葉と名簿を消しますか？')) { forget(); say(''); } };
 
 function say(text, err) {
   $('msg').textContent = text || '';
@@ -297,14 +372,50 @@ $('reload').onclick = () => work('読み込み中…', async () => {
   show(await call('apiOpen', data.match.id), true);
   return '最新の配置です';
 });
-$('create').onclick = () => work('作成中…', async () => {
-  const r = await call('apiCreate', $('text').value, $('date').value);
+const create = map => async () => {
+  const r = await call('apiCreate', $('text').value, $('date').value, { official: $('official').checked, map });
+  if (r.need) return askWho(r, map);
+  $('who').close();
   history = [];
   show(r);
   $('newBox').open = false;
+  $('official').checked = false;
   await loadList();
   return r.notice || '作成しました';
-});
+};
+$('create').onclick = () => work('作成中…', create({}));
+
+// 自動で決められない名前と、公式戦の番号を選んでもらう。前の試合で選んだ答えは最初から入れておく
+function askWho(r, map) {
+  const byNo = r.players.sort((a, b) => a.number - b.number);
+  const text = p => p.number + ' ' + p.name + (p.grade ? ' ' + p.grade + '年' : '');
+  $('whoNote').textContent = r.need.some(n => n.official) ? '左が公式戦の番号です。渡された番号表を見て選んでください。次からは前回の答えが最初から入ります' : '名簿だけでは決められなかった名前です';
+  $('whoErr').textContent = '';
+  $('whoList').replaceChildren(...r.need.map(n => {
+    const l = el('label', n.official ? '公式戦 ' + n.token + '番' : '「' + n.token + '」'), s = el('select');
+    s.required = true; s.dataset.key = n.key;
+    const near = byNo.filter(p => n.hits.includes(p.number)), rest = byNo.filter(p => !n.hits.includes(p.number));
+    s.replaceChildren(...options([['', '選んでください'], ...[...near, ...rest].map(p => [p.number, text(p)]), ['-', '選手ではない(飛ばす)']]));
+    s.value = n.pick;
+    l.append(s);
+    return l;
+  }));
+  $('whoForm').onsubmit = async e => {
+    e.preventDefault();
+    if (busy) return;
+    const next = { ...map };
+    for (const s of $('whoList').querySelectorAll('select')) next[s.dataset.key] = s.value;
+    $('whoErr').textContent = ''; $('whoSave').disabled = true;
+    await work('作成中…', async () => {
+      try { return await create(next)(); }
+      catch (err) { if ($('who').open) $('whoErr').textContent = err.message; throw err; }
+    });
+    $('whoSave').disabled = false;
+  };
+  if (!$('who').open) $('who').showModal();
+  return '';
+}
+$('whoCancel').onclick = () => $('who').close();
 $('past').onchange = () => $('past').value && openMatch($('past').value);
 const openMatch = id => work('読み込み中…', async () => {
   const r = await call('apiOpen', id);
@@ -322,17 +433,18 @@ $('import').onclick = () => work('取り込み中…', async () => {
   const r = await call('apiImportCsv', text);
   stale = true;
   await loadList();
+  if (r.conflicts) throw new Error(`追加${r.added}人、更新${r.updated}人。背番号 ${r.conflicts.join('、')} は別の選手が使っているため取り込んでいません`);
   return `追加${r.added}人、更新${r.updated}人` + (r.skipped ? `、背番号がなく飛ばした行${r.skipped}件` : '');
 });
 async function loadList() {
   const d = await call('apiLoad');
   setAll(d);
-  $('app').hidden = false;
+  localStorage.setItem(LS.cache, JSON.stringify({ role, d }));
   if (!opened) { opened = true; go(role === 'edit' ? 'focus' : 'match'); }
 }
 function setAll(d) {
   all = d;
-  $('appTitle').textContent = d.title;   // スプシの名前。共有した人にだけ出る
+  $('appTitle').textContent = d.title;   // スプシの名前。ログインした人にだけ出る
   chosen.clear();
   const opts = d.matches.map(m => {
     const o = el('option', [m.date, m.title, m.opponent && 'vs ' + m.opponent].filter(Boolean).join(' ') || m.id);
@@ -347,12 +459,35 @@ function setAll(d) {
   const f = $('fGroup').value;
   $('fGroup').replaceChildren(...options([['*', '全グループ'], ...all.groups.map(g => [g.name, g.name]), ['', '未分類']]));
   $('fGroup').value = f && [...$('fGroup').options].some(o => o.value === f) ? f : '*';
+  drawYear();
   drawPlayers();
   drawGroups();
   drawHistory();
   focusStale = false;
   drawFocus();
 }
+function drawYear() {
+  const n = g => all.players.filter(p => Number((p.grade.normalize('NFKC').match(/[1-3]/) || [0])[0]) === g).length;
+  $('yearNow').textContent = all.year ? all.year + '年度の名簿' : '';
+  $('yearBar').hidden = !all.newYear;
+  $('yearDo').hidden = !all.newYear;
+  $('yearText').textContent = all.newYear
+    ? `3年生${n(3)}人が卒業、2年生${n(2)}人が3年生、1年生${n(1)}人が2年生になります。` + (n(0) ? `学年が未入力の${n(0)}人はそのままです。` : '') +
+      '背番号とグループは変わりません。卒業する人の名簿と過去の試合は残ります。切り替えたあと、新1年生を追加してください。'
+    : `${all.year + 1}年4月1日になると、ここから切り替えられます。`;
+}
+$('yearGo').onclick = () => { if (!busy) { go('players'); $('yearBox').open = true; $('yearBox').scrollIntoView(); } };
+$('yearDo').onclick = () => {
+  if (!confirm($('yearText').textContent + '\n\n切り替えますか?')) return;
+  work('切り替え中…', async () => {
+    const d = await call('apiNewYear', all.year);
+    $('fYear').replaceChildren();   // 新しい年度から見せる
+    setAll(d);
+    stale = true;
+    $('yearBox').open = false;
+    return all.year + '年度に切り替えました';
+  });
+};
 function drawHistory() {
   list('hist', all.history.slice(0, histMax).map(h =>
     h.time + '  ' + [h.number, h.name].filter(Boolean).join(' ') + '  ' + h.from + ' → ' + h.to), 'まだありません');
@@ -433,7 +568,12 @@ $('add').onclick = () => openEdit(null);
 $('q').oninput = $('fGroup').onchange = drawPlayers;
 
 // 注目選手の活躍
-const focusNo = () => role === 'edit' && all.focus ? all.focus.number : '';
+// 開いている試合での注目選手の番号。その年度にいなければ空
+function focusNo() {
+  if (role !== 'edit' || !all.focus) return '';
+  const m = all.focus.matches.find(x => x.id === data.match.id);
+  return m ? m.number : all.matches.some(x => x.id === data.match.id) ? '' : all.focus.number;
+}
 const POS = { first: '前半', second: '後半', after: '交代後' };
 function roleText(m) {
   const at = Object.keys(POS).filter(k => m.slots[k]).map(k => POS[k] + ' ' + m.slots[k]);
@@ -445,19 +585,26 @@ const FILTERS = [
   ['出ている試合だけ', m => m.played], ['先発した試合', m => m.slots.first], ['途中出場した試合', m => m.status === '途中出場'],
   ['得点した試合', m => m.goals], ['すべての試合', () => true]
 ];
-$('fFilter').onchange = () => drawFocus();
+$('fFilter').onchange = $('fYear').onchange = () => drawFocus();
 
 function drawFocus() {
-  const f = all.focus;
+  let f = all.focus;
   $('fPick').replaceChildren(...options([['', '選んでください'], ...all.players.filter(p => p.number).sort((a, b) => a.number - b.number).map(p => [p.number, p.number + ' ' + p.name])]));
   $('fPick').value = f ? f.number : '';
-  $('fSum').replaceChildren(); $('fList').replaceChildren(); $('fPos').textContent = '';
+  $('fSum').replaceChildren(); $('fList').replaceChildren(); $('fPos').textContent = ''; $('fYear').hidden = true;
   if (role !== 'edit') return;
-  if (!f) { $('fHead').textContent = all.slots.length ? 'コードが古いため表示できません。「新バージョン」でデプロイしてください' : ''; return; }
-  if (!f.number) { $('fHead').textContent = '下の「注目する選手を変える」から選んでください'; return; }
-  const p = all.players.find(x => x.number === f.number);
-  $('fHead').textContent = f.number + ' ' + (p ? p.name : '名簿なし') + ' ';
+  if (!f) { $('fHead').textContent = all.slots.length ? '窓口のコードが古いため表示できません。新しい gas_code.txt を貼り、「新バージョン」でデプロイしてください' : ''; return; }
+  if (!f.number && !f.name) { $('fHead').textContent = '下の「注目する選手を変える」から選んでください'; return; }
+  const p = f.number && all.players.find(x => x.number === f.number);
+  $('fHead').textContent = (f.number + ' ' + (f.name || '名前なし')).trim() + ' ';
   if (p) $('fHead').append(el('small', [p.grade && p.grade + '年', p.line, groupOf(p), p.basic].filter(Boolean).join(' / ')));
+
+  // 年度が2つ以上になったら選べるようにする。最初は今の年度
+  const years = [...new Set([all.year, ...f.matches.map(m => m.year)])].sort((a, b) => b - a), y = $('fYear').value;
+  $('fYear').replaceChildren(...options([...years.map(v => [String(v), v + '年度']), ['*', '全部の年度']]));
+  $('fYear').value = y && [...$('fYear').options].some(o => o.value === y) ? y : String(all.year);
+  $('fYear').hidden = years.length < 2;
+  if ($('fYear').value !== '*') f = { ...f, matches: f.matches.filter(m => String(m.year) === $('fYear').value) };
 
   const on = f.matches.filter(m => m.played);
   const sum = (ms, k) => ms.reduce((a, m) => a + Number(m[k] || 0), 0);
@@ -495,7 +642,7 @@ function drawFocus() {
     if (m.next) c.append(el('p', '課題: ' + m.next));
     const row = el('div', '', 'row'), w = el('button', '記録する'), v = el('button', '図を見る');
     w.onclick = () => openRec(m);
-    v.onclick = () => { if (!busy) { go('match'); openMatch(m.id); } };
+    v.onclick = () => { if (!busy) { stale = false; go('match'); openMatch(m.id); } };
     row.append(w, v); c.append(row);
     return c;
   }));
@@ -534,7 +681,7 @@ $('recForm').onsubmit = async e => {
   const v = {};
   for (const i of $('recForm').elements) if (i.name) v[i.name] = i.value;
   try {
-    setAll(await call('apiSaveRecord', recFor.id, all.focus.number, v));
+    setAll(await call('apiSaveRecord', recFor.id, recFor.number, v));
     $('rec').close(); say('保存しました');
   } catch (err) { $('recErr').textContent = err.message; }
   finally { busy = false; $('recSave').disabled = false; }
@@ -598,7 +745,16 @@ for (const b of document.querySelectorAll('.fresh')) b.onclick = () => work('読
 go('match');
 const now = new Date();
 $('date').value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-work('読み込み中…', loadList);
+// 前回の名簿をすぐ出してから、最新を取りに行く
+screen();
+if (!$('app').hidden) {
+  try {
+    const c = JSON.parse(localStorage.getItem(LS.cache));
+    if (c) { role = c.role; document.body.classList.toggle('view', role !== 'edit'); setAll(c.d); go(role === 'edit' ? 'focus' : 'match'); opened = true; }
+  } catch (e) { localStorage.removeItem(LS.cache); }
+  work('読み込み中…', loadList);
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>

@@ -4,6 +4,6 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "preview": "node dev/preview.js",
-    "paste": "mkdir -p paste && cat gas/*.js > paste/1_code.txt && cp gas/index.html paste/2_index.txt"
+    "paste": "mkdir -p paste && cat gas/*.js > paste/gas_code.txt"
   }
 }

@@ -1,26 +1,23 @@
-// 手元で画面を確認する: npm run preview(データは終了すると消える)。/?view で見るだけの人になる
+// 手元で画面を確認する: npm run preview(データは終了すると消える)
 const http = require('http'), fs = require('fs'), path = require('path');
-const port = process.env.PORT || 8787;
+const root = path.join(__dirname, '..'), port = process.env.PORT || 8787;
 const gas = require('./fake-gas')();
 gas.setup();
-gas.shared['viewer@example.com'] = 'view';
+if (process.env.TODAY) gas.today_ = () => process.env.TODAY;
+gas.props.EDIT_KEY = 'preview-edit';
+gas.props.VIEW_KEY = 'preview-view';
 gas.call('apiImportCsv', fs.readFileSync(path.join(__dirname, 'players.sample.csv'), 'utf8'));
-const shim = `<meta name="viewport" content="width=device-width, initial-scale=1"><script>
-const runner = (ok, ng) => ({ withSuccessHandler: f => runner(f, ng), withFailureHandler: f => runner(ok, f),
-  apiCall: (fn, args) => { fetch('/api' + location.search, { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json())
-    .then(r => r.error ? ng(new Error(r.error)) : ok(r.value)); } });
-window.google = { script: { run: runner() } };
-</script>`;
+const TYPES = { '/index.html': 'text/html; charset=utf-8', '/sw.js': 'text/javascript', '/manifest.json': 'application/json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/apple-touch-icon.png': 'image/png' };
 http.createServer((req, res) => {
-  if (req.method !== 'POST') {
-    res.setHeader('content-type', 'text/html; charset=utf-8');
-    return res.end(fs.readFileSync(path.join(__dirname, '../gas/index.html'), 'utf8').replace('<head>', () => '<head>' + shim));
+  if (req.method === 'POST') {
+    let body = '';
+    req.on('data', c => { body += c; }).on('end', () => res.end(gas.doPost({ postData: { contents: body } }).text));
+    return;
   }
-  let body = '';
-  req.on('data', c => { body += c; }).on('end', () => {
-    let out;
-    gas.as(req.url.includes('?view') ? 'viewer@example.com' : 'owner@example.com');
-    try { const { fn, args } = JSON.parse(body); out = { value: gas.request(fn, ...args) }; } catch (e) { out = { error: e.message }; }
-    res.end(JSON.stringify(out));
-  });
-}).listen(port, '127.0.0.1', () => console.log('http://localhost:' + port));
+  const file = req.url === '/' ? '/index.html' : req.url;
+  if (!TYPES[file]) { res.statusCode = 404; return res.end(); }
+  res.setHeader('content-type', TYPES[file]);
+  let data = fs.readFileSync(root + file);
+  if (file === '/index.html') data = data.toString().replace(/const API_URL = '.*?';/, "const API_URL = '/api';");
+  res.end(data);
+}).listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}  合言葉: preview-edit / preview-view`));

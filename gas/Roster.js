@@ -110,6 +110,7 @@ function apiImportCsv_(text) {
     var sheet = sheet_(book, 'players');
     var roster = rows_(book, 'players');
     var removed = [];
+    var conflicts = [];
     var result = { added: 0, updated: 0, skipped: 0 };
     rows.forEach(function (r) {
       var value = function (f) { return head.indexOf(f) < 0 ? '' : (r[head.indexOf(f)] || '').trim(); };
@@ -119,6 +120,8 @@ function apiImportCsv_(text) {
       var byName = roster.filter(function (p) {
         return sameName_(p['名前'], value('名前')) && (!n || !num_(p['背番号']));
       })[0];
+      // 番号の持ち主が別の人なら、上書きせずに知らせる
+      if (byNumber && byNumber['名前'] && value('名前') && nameKey_(byNumber['名前']) !== nameKey_(value('名前'))) { conflicts.push(n); return; }
       var target = byNumber || byName;
       if (byNumber && byName && byNumber !== byName && !byNumber['名前']) {
         absorb_(sheet, byName, byNumber);
@@ -135,6 +138,7 @@ function apiImportCsv_(text) {
       .forEach(function (row) { sheet.deleteRow(row); });
     appendPlayers_(sheet, roster.filter(function (p) { return !p._row; }));
     logGroups_(book, roster);
+    if (conflicts.length) result.conflicts = conflicts;
     return result;
   });
 }
