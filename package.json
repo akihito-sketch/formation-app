@@ -1,0 +1,9 @@
+{
+  "name": "formation-app",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "preview": "node dev/preview.js",
+    "paste": "mkdir -p paste && cat src/*.js > paste/1_code.txt && cp src/index.html paste/2_index.txt"
+  }
+}

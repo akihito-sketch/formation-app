@@ -1,0 +1,10 @@
+# 名簿などの個人情報と、各自の接続設定は共有しない
+data/
+*.csv
+!dev/players.sample.csv
+*.xlsx
+.clasp.json
+.clasprc.json
+.env*
+node_modules/
+paste/

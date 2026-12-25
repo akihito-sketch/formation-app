@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<style>
+:root { --ink:#17261d; --sub:#5a6b61; --line:#d5ddd7; --bg:#f3f6f4; --go:#14613a; --warn:#8a4b00; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif; }
+main { max-width:560px; margin:0 auto; padding:12px 12px 48px; }
+h1 { font-size:18px; margin:4px 0 12px; } h2 { font-size:15px; margin:20px 0 8px; }
+label { display:block; font-size:14px; color:var(--sub); margin-top:8px; }
+textarea,input,select { width:100%; font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:inherit; }
+textarea { min-height:140px; }
+button { font:inherit; min-height:44px; padding:8px 14px; border:1px solid var(--line); border-radius:8px; background:#fff; color:inherit; cursor:pointer; }
+button:disabled { opacity:.45; cursor:default; }
+button:focus-visible { outline:3px solid #2b7de9; outline-offset:1px; }
+.go { width:100%; margin-top:12px; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; }
+details { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:10px; }
+summary { cursor:pointer; font-weight:700; min-height:28px; }
+#msg { position:sticky; top:0; z-index:5; padding:10px 12px; border-radius:8px; margin-bottom:10px; background:#e3efe7; }
+#msg.err { background:#fbe3e0; color:#7d1a10; }
+#warn { background:#fff3df; color:var(--warn); border-radius:8px; padding:8px 12px 8px 30px; margin:8px 0; font-size:14px; }
+.tabs { display:flex; gap:6px; margin:10px 0; } .tabs button { flex:1; padding:8px 4px; }
+.tabs [aria-pressed=true] { background:var(--ink); color:#fff; border-color:var(--ink); }
+#pitch { position:relative; width:100%; aspect-ratio:3/4; border-radius:10px; overflow:hidden; background:#2f8052; }
+#pitch svg { position:absolute; inset:0; width:100%; height:100%; }
+.p { position:absolute; transform:translate(-50%,-50%); width:23%; min-height:46px; padding:3px 2px; text-align:center; line-height:1.2; border:2px solid #fff; background:#fff; border-radius:9px; }
+.p b { display:block; font-size:17px; } .p span { display:block; font-size:12px; overflow-wrap:anywhere; }
+.guess { background:#ffe08a; border-color:#ffe08a; }
+.empty { background:transparent; color:#fff; border-style:dashed; }
+.sel { border-color:#d4006a !important; box-shadow:0 0 0 3px #d4006a; }
+.bar { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:8px 0; font-size:13px; color:var(--sub); }
+.key { display:inline-block; width:14px; height:14px; border-radius:4px; background:#ffe08a; border:1px solid #b99a3c; vertical-align:-2px; }
+#bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
+.row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
+main.wide { max-width:1100px; }
+.pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:5px; padding:6px 10px; }
+.pl .no { width:34px; font-weight:700; text-align:right; } .pl .nm { flex:1; min-width:0; } .pl small { color:var(--sub); }
+.tag { flex:none; width:32px; border-radius:4px; font-size:12px; font-weight:700; text-align:center; background:#e4e8e5; color:#17261d; }
+.GK { background:#d61f1f; color:#fff; } .DF { background:#9dc0e6; } .MF { background:#92d050; } .FW { background:#ffee33; }
+.chip { flex:none; border:1px solid #9aa79f; border-radius:99px; font-size:12px; padding:1px 8px; color:#17261d; }
+#board { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:10px; align-items:start; }
+.g { background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.g h2 { margin:0; padding:6px 10px; border-bottom:1px solid var(--line); color:#17261d; }
+.g button { display:flex; align-items:center; gap:6px; width:100%; min-height:40px; padding:4px 7px; border:2px solid transparent; border-bottom-color:var(--line); border-radius:0; text-align:left; font-size:14px; }
+.g button span:nth-child(2) { flex:1; min-width:0; } .g button small { color:var(--sub); }
+.lim { background:#f3d9f5 !important; }
+.g .sel { box-shadow:inset 0 0 0 2px #d4006a; }
+#move { position:sticky; bottom:0; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px; box-shadow:0 -3px 12px #0002; }
+#moveTo { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; } #moveTo button { color:#17261d; }
+#moveText { font-size:14px; }
+dialog { border:0; border-radius:12px; width:min(94vw,460px); padding:16px; color:inherit; } dialog::backdrop { background:#0008; }
+dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; min-height:44px; } .check input { width:22px; height:22px; }
+#editErr { color:#7d1a10; margin:6px 0; }
+ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>予想フォーメーション</h1>
+  <nav class="tabs" id="nav" aria-label="画面">
+    <button data-page="match">試合</button><button data-page="players">選手</button><button data-page="groups">グループ</button>
+  </nav>
+  <div id="msg" role="status" hidden></div>
+
+  <div id="match">
+
+  <details id="newBox" open>
+    <summary>文面から作る</summary>
+    <label for="date">試合日</label><input id="date" type="date">
+    <label for="text">LINEの文面</label><textarea id="text" placeholder="ここに貼り付け"></textarea>
+    <button class="go" id="create">作成</button>
+  </details>
+
+  <details id="pastBox">
+    <summary>過去の試合を開く</summary>
+    <label for="past">試合</label><select id="past"></select>
+  </details>
+
+  <section id="view" hidden>
+    <h2 id="title"></h2>
+    <ul id="warn"></ul>
+    <div class="tabs" id="tabs"></div>
+    <div id="pitch"></div>
+    <div class="bar"><span><i class="key"></i> 推測で置いた選手</span><span><button id="reload">最新にする</button> <button id="undo">元に戻す</button></span></div>
+    <div class="bar">2人を順にタップすると入れ替わり、全員に共有されます</div>
+    <h2>交代</h2><ul id="subs"></ul>
+    <h2>得点</h2><ul id="goals"></ul>
+    <h2>控え</h2><div id="bench"></div>
+  </section>
+  </div>
+
+  <div id="players" hidden>
+    <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="グループで絞る"></select></div>
+    <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add">選手を追加</button></span></div>
+    <div id="plist"></div>
+  <details id="csvBox">
+    <summary>名簿をCSVで取り込む</summary>
+    <label for="csv">見出し: 背番号, 名前, ふりがな, 学年, 区分, グループ, 限定参加, 基本ポジション</label>
+    <input id="csv" type="file" accept=".csv,text/csv">
+    <button class="go" id="import">取り込む</button>
+  </details>
+  </div>
+
+  <div id="groups" hidden>
+    <div class="bar"><span>選手をタップして選び、下のグループを押すと移ります(複数可)</span><button class="fresh">最新にする</button></div>
+    <div id="board"></div>
+    <div class="bar"><span><i class="key lim"></i> 限定参加</span></div>
+    <div id="move" hidden><div id="moveText"></div><div id="moveTo"></div></div>
+  </div>
+
+  <dialog id="edit"><form method="dialog" id="form">
+    <h2 id="editTitle"></h2>
+    <label>背番号<input name="背番号" inputmode="numeric" maxlength="3"></label>
+    <label>名前(名字と名前の間に空白)<input name="名前" maxlength="50"></label>
+    <label>ふりがな<input name="ふりがな" maxlength="50"></label>
+    <label>学年<select name="学年"><option value="">未入力</option><option>1</option><option>2</option><option>3</option></select></label>
+    <label>区分<select name="区分"><option value="">未入力</option><option>GK</option><option>DF</option><option>MF</option><option>FW</option></select></label>
+    <label>グループ<select name="グループ"></select></label>
+    <label>基本ポジション<select name="基本ポジション"></select></label>
+    <label class="check"><input name="限定参加" type="checkbox"> 限定参加</label>
+    <p id="editErr" role="alert"></p>
+    <div class="row"><button type="button" id="cancel">やめる</button><button class="go" id="save" type="submit">保存</button></div>
+  </form></dialog>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const STAGES = { first: '前半', second: '後半', after: '交代後' };
+let data = null, stage = 'first', picked = null, history = [], busy = false;
+let all = { players: [], groups: [], slots: [], matches: [] }, chosen = new Set(), editing = null, stale = false;
+
+const call = (fn, ...args) => new Promise((ok, ng) =>
+  google.script.run.withSuccessHandler(ok).withFailureHandler(ng)[fn](...args));
+
+function say(text, err) {
+  $('msg').textContent = text || '';
+  $('msg').className = err ? 'err' : '';
+  $('msg').hidden = !text;
+}
+async function work(label, fn) {
+  if (busy) return;
+  busy = true; say(label);
+  try { say(await fn() || ''); }
+  catch (e) { say(e.message || String(e), true); }
+  finally { busy = false; }
+}
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function label(n) {
+  const p = data.players.find(x => x.number === n);
+  if (!p) return '名簿なし';
+  const g = (p.grade.normalize('NFKC').match(/[1-3]/) || [''])[0];
+  return p.name.trim().split(/[\s　]+/)[0] + (g ? '①②③'[g - 1] : '');
+}
+const full = n => n + ' ' + label(n);
+function list(id, items, none) {
+  $(id).replaceChildren(...(items.length ? items : [none]).filter(Boolean).map(t => el('li', t)));
+}
+
+function show(d, keepStage) {
+  data = d;
+  stale = false;
+  picked = null;
+  if (!keepStage || !d.stages[stage]) stage = 'first';
+  $('view').hidden = false;
+  draw();
+}
+function draw() {
+  const m = data.match;
+  $('title').textContent = [m.date, m.title, m.opponent && 'vs ' + m.opponent, m.halfScore && '前半 ' + m.halfScore].filter(Boolean).join('  ');
+  $('warn').hidden = !data.warnings.length;
+  list('warn', data.warnings);
+  $('tabs').replaceChildren(...Object.keys(STAGES).map(k => {
+    const b = el('button', STAGES[k]);
+    b.disabled = !data.stages[k];
+    b.setAttribute('aria-pressed', k === stage);
+    b.onclick = () => { stage = k; picked = null; draw(); };
+    return b;
+  }));
+
+  const cur = data.stages[stage] || [];
+  const isPicked = (s, n) => picked && picked.slotId === s && picked.number === n;
+  $('pitch').innerHTML = '<svg viewBox="0 0 300 400" preserveAspectRatio="none" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2" aria-hidden="true"><path d="M8 8H292V392H8ZM8 200H292M75 8V62H225V8M75 392V338H225V392"/><circle cx="150" cy="200" r="38"/></svg>';
+  data.slots.forEach(s => {
+    const a = cur.find(x => x.slotId === s.id) || { number: '' };
+    const b = el('button', '', 'p' + (a.number ? '' : ' empty') + (a.guessed ? ' guess' : '') + (isPicked(s.id, a.number) ? ' sel' : ''));
+    b.style.left = s.x + '%'; b.style.top = s.y + '%';
+    b.append(el('b', a.number || '空き'), el('span', a.number ? label(a.number) : s.name));
+    b.setAttribute('aria-label', s.name + ' ' + (a.number ? full(a.number) : '空き') + (a.guessed ? ' 推測' : ''));
+    b.onclick = () => tap({ slotId: s.id, number: a.number });
+    $('pitch').append(b);
+  });
+
+  const on = new Set(cur.map(a => a.number));
+  const known = data.players.map(p => p.number);
+  $('bench').replaceChildren(...known.filter(n => !on.has(n)).sort((a, b) => a - b).map(n => {
+    const b = el('button', full(n), isPicked('', n) ? 'sel' : '');
+    b.onclick = () => tap({ slotId: '', number: n });
+    return b;
+  }));
+  list('goals', data.goals.map(g => (g.time + ' ' + full(g.number)).trim()), 'なし');
+  list('subs', data.subs.map(s => s.time + '  IN ' + s.in.map(full).join('、') + ' / OUT ' + s.out.map(full).join('、')), 'なし');
+  $('undo').disabled = !history.length;
+}
+
+function tap(p) {
+  if (busy) return;
+  if (!picked) { picked = p; return draw(); }
+  const a = picked;
+  picked = null;
+  if (a.slotId === p.slotId && a.number === p.number) return draw();
+  if ((!a.slotId && !p.slotId) || (!a.number && !p.number)) { picked = p; return draw(); }
+  const at = stage;
+  // 元に戻すときの指定。入れ替え後は、それぞれの場所に相手がいる
+  const back = [{ slotId: a.slotId, number: p.number }, { slotId: p.slotId, number: a.number }];
+  swap(at, a, p, null, r => history.push({ stage: at, back, undo: r.undo }));
+}
+function swap(at, a, b, restore, done) {
+  const id = data.match.id;
+  return work('保存中…', async () => {
+    try {
+      const r = await call('apiSwap', id, at, a, b, restore);
+      done(r);
+      show(r, true);
+      return '保存しました';
+    } catch (e) {
+      history = [];
+      show(await call('apiOpen', id), true);
+      throw e;
+    }
+  });
+}
+$('undo').onclick = () => {
+  const h = history[history.length - 1];
+  if (!h || busy) return;
+  stage = h.stage;
+  swap(h.stage, h.back[0], h.back[1], h.undo, () => history.pop());
+};
+$('reload').onclick = () => work('読み込み中…', async () => {
+  history = [];
+  show(await call('apiOpen', data.match.id), true);
+  return '最新の配置です';
+});
+$('create').onclick = () => work('作成中…', async () => {
+  const r = await call('apiCreate', $('text').value, $('date').value);
+  history = [];
+  show(r);
+  $('newBox').open = false;
+  await loadList();
+  return r.notice || '作成しました';
+});
+$('past').onchange = () => $('past').value && work('読み込み中…', async () => {
+  const r = await call('apiOpen', $('past').value);
+  history = [];
+  show(r);
+  $('newBox').open = $('pastBox').open = false;
+});
+$('import').onclick = () => work('取り込み中…', async () => {
+  const f = $('csv').files[0];
+  if (!f) throw new Error('CSVファイルを選んでください');
+  const buf = await f.arrayBuffer();
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { text = new TextDecoder('shift_jis').decode(buf); }
+  const r = await call('apiImportCsv', text);
+  stale = true;
+  await loadList();
+  return `追加${r.added}人、更新${r.updated}人` + (r.skipped ? `、背番号がなく飛ばした行${r.skipped}件` : '');
+});
+async function loadList() {
+  setAll(await call('apiLoad'));
+}
+function setAll(d) {
+  all = d;
+  chosen.clear();
+  const opts = d.matches.map(m => {
+    const o = el('option', [m.date, m.title, m.opponent && 'vs ' + m.opponent].filter(Boolean).join(' ') || m.id);
+    o.value = m.id;
+    return o;
+  });
+  const first = el('option', opts.length ? '選んでください' : 'まだありません');
+  first.value = '';
+  const open = $('past').value;
+  $('past').replaceChildren(first, ...opts);
+  $('past').value = open;
+  const f = $('fGroup').value;
+  $('fGroup').replaceChildren(...options([['*', '全グループ'], ...all.groups.map(g => [g.name, g.name]), ['', '未分類']]));
+  $('fGroup').value = f && [...$('fGroup').options].some(o => o.value === f) ? f : '*';
+  drawPlayers();
+  drawGroups();
+}
+function options(pairs) {
+  return pairs.map(([v, t]) => { const o = el('option', t); o.value = v; return o; });
+}
+
+// 選手リスト
+const LINES = ['GK', 'DF', 'MF', 'FW'];
+const groupOf = p => all.groups.some(g => g.name === p.group) ? p.group : '';
+const lineTag = p => el('span', LINES.includes(p.line) ? p.line : '－', 'tag ' + (LINES.includes(p.line) ? p.line : ''));
+const ref = p => ({ row: p.row, number: p.number, name: p.name });
+const flat = s => s.normalize('NFKC').replace(/\s/g, '').toLowerCase();
+
+function drawPlayers() {
+  const q = flat($('q').value), g = $('fGroup').value;
+  const hit = all.players.filter(p => (g === '*' || groupOf(p) === g) &&
+    (!q || (/^\d+$/.test(q) ? p.number === String(Number(q)) : flat(p.name + p.kana).includes(q))))
+    .sort((a, b) => (a.number || 9999) - (b.number || 9999));
+  $('count').textContent = hit.length + '人';
+  $('plist').replaceChildren(...hit.map(p => {
+    const b = el('button', '', 'pl' + (p.limited ? ' lim' : ''));
+    const nm = el('span', p.name || '名前なし', 'nm');
+    nm.append(el('small', [p.grade && ' ' + p.grade + '年', p.basic && ' ' + p.basic].filter(Boolean).join('')));
+    const group = el('span', groupOf(p) || '未分類', 'chip');
+    group.style.background = (all.groups.find(x => x.name === p.group) || { color: '#fff' }).color;
+    b.append(el('span', p.number || '－', 'no'), lineTag(p), nm, group);
+    b.onclick = () => openEdit(p);
+    return b;
+  }));
+  if (!hit.length) $('plist').append(el('p', all.players.length ? '見つかりません' : 'まだ選手がいません。追加するか、CSVで取り込んでください'));
+}
+function openEdit(p) {
+  editing = p;
+  const f = $('form').elements;
+  $('editTitle').textContent = p ? '選手を編集' : '選手を追加';
+  $('editErr').textContent = '';
+  f['グループ'].replaceChildren(...options([['', '未分類'], ...all.groups.map(g => [g.name, g.name])]));
+  const names = all.slots.map(s => s.name);
+  if (p && p.basic && !names.includes(p.basic)) names.push(p.basic);
+  f['基本ポジション'].replaceChildren(...options([['', '未入力'], ...names.map(n => [n, n])]));
+  f['背番号'].value = p ? p.number : '';
+  f['名前'].value = p ? p.name : '';
+  f['ふりがな'].value = p ? p.kana : '';
+  f['学年'].value = p ? (p.grade.normalize('NFKC').match(/[1-3]/) || [''])[0] : '';
+  f['区分'].value = p && LINES.includes(p.line) ? p.line : '';
+  f['グループ'].value = p ? groupOf(p) : '';
+  f['基本ポジション'].value = p ? p.basic : '';
+  f['限定参加'].checked = !!p && p.limited;
+  $('edit').showModal();
+}
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  busy = true;
+  $('save').disabled = true;
+  $('editErr').textContent = '';
+  const v = {};
+  for (const i of $('form').elements) if (i.name) v[i.name] = i.type === 'checkbox' ? (i.checked ? '○' : '') : i.value;
+  try {
+    setAll(await call('apiSavePlayer', editing && ref(editing), v));
+    stale = true;
+    $('edit').close();
+    say('保存しました');
+  } catch (err) { $('editErr').textContent = err.message; }
+  finally { busy = false; $('save').disabled = false; }
+};
+$('cancel').onclick = () => $('edit').close();
+$('add').onclick = () => openEdit(null);
+$('q').oninput = $('fGroup').onchange = drawPlayers;
+
+// グループ分け
+function drawGroups() {
+  const rank = p => LINES.includes(p.line) ? LINES.indexOf(p.line) : 9;
+  const cols = [...all.groups, { name: '', color: '#e4e8e5' }].map(g => {
+    const ps = all.players.filter(p => groupOf(p) === g.name).sort((a, b) => rank(a) - rank(b));
+    if (!g.name && !ps.length) return null;
+    const box = el('section', '', 'g');
+    const h = el('h2', (g.name || '未分類') + ' ' + ps.length + '人');
+    h.style.background = g.color;
+    box.append(h, ...ps.map(p => {
+      const b = el('button', '', (p.limited ? 'lim' : '') + (chosen.has(p.row) ? ' sel' : ''));
+      b.setAttribute('aria-pressed', chosen.has(p.row));
+      b.append(lineTag(p), el('span', p.name || '名前なし'), el('small', p.number));
+      b.onclick = () => {
+        if (busy) return;
+        chosen.has(p.row) ? chosen.delete(p.row) : chosen.add(p.row);
+        b.classList.toggle('sel'); b.setAttribute('aria-pressed', chosen.has(p.row));
+        drawMove();
+      };
+      return b;
+    }));
+    return box;
+  });
+  $('board').replaceChildren(...cols.filter(Boolean));
+  $('moveTo').replaceChildren(...[...all.groups, { name: '', color: '#e4e8e5' }].map(g => {
+    const b = el('button', g.name || '未分類');
+    b.style.background = g.color;
+    b.onclick = () => work('保存中…', async () => {
+      const refs = all.players.filter(p => chosen.has(p.row)).map(ref);
+      setAll(await call('apiMoveGroup', refs, g.name));
+      return refs.length + '人を「' + (g.name || '未分類') + '」に移しました';
+    });
+    return b;
+  }));
+  drawMove();
+}
+function drawMove() {
+  $('move').hidden = !chosen.size;
+  $('moveText').textContent = chosen.size + '人を選択中。移す先を押してください';
+}
+
+function go(page) {
+  for (const b of $('nav').children) b.setAttribute('aria-pressed', b.dataset.page === page);
+  for (const p of ['match', 'players', 'groups']) $(p).hidden = p !== page;
+  document.querySelector('main').classList.toggle('wide', page === 'groups');
+  if (page === 'match' && stale && data) $('reload').click();
+}
+for (const b of $('nav').children) b.onclick = () => { if (!busy) { say(''); go(b.dataset.page); } };
+for (const b of document.querySelectorAll('.fresh')) b.onclick = () => work('読み込み中…', async () => { await loadList(); return '最新の名簿です'; });
+go('match');
+const now = new Date();
+$('date').value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+work('読み込み中…', loadList);
+</script>
+</body>
+</html>
