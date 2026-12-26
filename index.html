@@ -503,17 +503,33 @@ function detail(on) {
   $('view').hidden = !on;
   $('focus').hidden = on;
   if (on !== was) scrollTo(0, on ? 0 : listAt);   // 開いたら上から、戻ったら見ていた試合から
-  // スマホの「戻る」で一覧に戻れるように、開いたときに履歴を1つ足し、閉じたら減らす
-  if (on && !was) window.history.pushState({ view: 1 }, '');
-  if (!on && was && window.history.state && window.history.state.view) window.history.back();
+  syncBack();
   if (!on && focusStale) work('読み込み中…', redraw);
 }
+// ---- スマホの「戻る」 ---- 図→一覧、カテゴリや名簿→試合 と戻り、試合の一覧では1回目は閉じずに知らせる
+// 開いている画面と、履歴の一番上(state.at)をいつも合わせておく
+let pageNow = 'match', backing = false;
+const atNow = () => !$('view').hidden ? 'view' : pageNow !== 'match' ? 'page' : '';
+function syncBack() {
+  if (backing) return;   // 戻っている途中なら、終わってから合わせる
+  const want = atNow(), cur = window.history.state && window.history.state.at || '';
+  if (want === cur) return;
+  if (!want) { backing = true; window.history.back(); }
+  else window.history[cur ? 'replaceState' : 'pushState']({ at: want }, '');
+}
 window.addEventListener('popstate', () => {
-  if ($('view').hidden) return;
+  if (backing) { backing = false; syncBack(); return; }
   const box = document.querySelector('dialog[open]');
-  if (box) { box.close(); window.history.pushState({ view: 1 }, ''); return; }   // 先に、上に出ている画面を閉じる
-  say(''); unpick(); detail(false);
+  if (box) { box.close(); syncBack(); if (!atNow()) guard(); return; }   // 先に、上に出ている画面を閉じる
+  const at = atNow();
+  if (!at) { if (!window.history.state) tip('もう一度「戻る」を押すと、アプリを閉じます', '', 2500); return; }
+  say(''); unpick();
+  if (at === 'view') detail(false); else go('match');
 });
+// 触ったあとに足した履歴だけが「戻る」で効く(ブラウザの決まり)。最初に触ったときに1つ足しておく
+function guard() { if (!window.history.state && matchMedia('(display-mode: standalone), (pointer: coarse)').matches) window.history.pushState({ at: '' }, ''); }
+document.addEventListener('click', guard, true);
+if (window.history.state) window.history.replaceState({ at: '' }, '');
 $('back').onclick = () => { if (!busy) { say(''); unpick(); detail(false); } };
 // ---- LINEの「トーク履歴を送信」 ----
 // 端末の中だけで読み、試合の連絡だけを自動で保存する。履歴そのものは、どこにも送らない
@@ -1481,10 +1497,11 @@ function drawMove() {
 }
 
 function go(page) {
+  pageNow = page;
   for (const b of $('nav').children) b.setAttribute('aria-pressed', b.dataset.page === page);
   for (const p of ['match', 'players', 'groups']) $(p).hidden = p !== page;
   document.body.classList.toggle('wide', page === 'groups');
-  detail(false);
+  detail(false); syncBack();
 }
 for (const b of $('nav').children) b.onclick = () => { if (!busy) { say(''); unpick(); go(b.dataset.page); } };
 for (const b of document.querySelectorAll('.fresh')) b.onclick = () => work('読み込み中…', async () => { await loadList(); return '最新の名簿です'; });
@@ -1508,7 +1525,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/26 13:30';   // npm run stamp が入れる
+const VERSION = '12/26 13:32';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
