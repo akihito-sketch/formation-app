@@ -466,6 +466,8 @@ test('試合を手で足し、消せる。相手は空でもよい', () => {
 
 test('画面のファイルを変えたら、版の印も変わっている', () => {
   assert.ok(fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8').includes("'" + require('../dev/stamp')() + "'"), 'npm run stamp を実行してください');
+  const ver = (f, re) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').match(re)[1];
+  assert.equal(ver('sw.js', /const V = '(.+?)'/), ver('index.html', /const VERSION = '(.+?)'/));
 });
 
 test('途中交代は先発して下がったこと、途中出場は途中から入ったこと', () => {
