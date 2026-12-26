@@ -106,6 +106,15 @@ function talkList_(book, text) {
   return talkMatches_(talkMessages_(text)).slice(0, 200).map(function (t) { var s = talkState_(book, t); t.state = s.state; t.id = s.id; return t; });
 }
 
+// いつもの背番号だとだれになるか。登録してよいかを人が見て決めるため
+function talkNames_(book, t) {
+  var by = {}, p = parseMessage_(t.text);
+  playersFor_(book, t.date).forEach(function (x) { by[x.number] = x.name; });
+  return [['前半', p.first], ['後半', p.second]].filter(function (x) { return x[1].length; }).map(function (x) {
+    return { label: x[0], list: x[1].map(function (n) { return { number: n, name: by[n] || '' }; }) };
+  });
+}
+
 // 古い順に limit 試合ずつ登録する。確かでない試合は登録せず、理由を hold に入れて返す
 function apiTalk_(text, limit) {
   var book = book_(), made = [], added = 0, rest = 0;
@@ -113,7 +122,7 @@ function apiTalk_(text, limit) {
   list.slice().reverse().forEach(function (t) {
     if (t.state === 'same') return;
     var c = talkCheck_(book, t, list);
-    if (c.hold) { t.hold = c.hold; t.old = null; return; }
+    if (c.hold) { t.hold = c.hold; t.names = talkNames_(book, t); return; }
     if (made.length + added >= (limit || 0)) { rest++; return; }
     var v = apiCreate_(t.text, t.date, t.state === 'more' ? { replace: t.id } : { old: c.old });
     if (t.state === 'more') added++; else made.push(v.match.id);

@@ -701,6 +701,7 @@ test('トーク履歴の試合を自動で登録し、確かでないものは�
   assert.equal(r.made.length, 1);
   assert.equal(by('A').state, 'same');
   assert.ok(by('B').hold && by('C').hold);
+  assert.deepEqual(plain(by('C').names.map(n => [n.label, n.list.length, n.list[0].number])), [['前半', 7, '42']]);
   assert.equal(g.call('apiTalk', text, 8).made.length, 0);   // 2回送っても増えない
   const before = g.call('apiLoad').matches.length;
   g.call('apiTalkUndo', r.made);

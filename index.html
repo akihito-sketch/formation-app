@@ -75,7 +75,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
 .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
 .wide main { max-width:1100px; } html { scrollbar-gutter:stable; } .fresh { white-space:nowrap; }
-#talkBox { margin:12px 0; scroll-margin-top:64px; padding:12px; border:2px solid var(--go); border-radius:14px; background:#fff; } #talkBox h2 { margin:0; } .talk { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .talk p { flex:1; min-width:0; margin:0; font-weight:700; overflow-wrap:anywhere; } .talk small { display:block; font-weight:400; color:var(--sub); } .talk button { flex:none; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; } label.shot:has(#talkFile) { margin-bottom:8px; font-weight:700; } #talkHow { margin:0 0 10px; font-size:13px; color:var(--sub); } #newText, #oldAdd { padding-left:4px; padding-right:4px; font-size:15px; white-space:nowrap; } #talkEnd, #talkMore, #talkUndo { width:100%; margin-top:8px; }
+#talkBox { margin:12px 0; scroll-margin-top:64px; padding:12px; border:2px solid var(--go); border-radius:14px; background:#fff; } #talkBox h2 { margin:0; } .talk details { flex-basis:100%; margin:0; background:#fdf4f7; } .talk pre { margin:4px 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:14px; } .talk ul { columns:2; margin:4px 0 8px; padding:0; list-style:none; font-size:14px; } .talk .none { color:#a3200f; font-weight:700; } .talk details b { font-size:13px; } .talk { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .talk p { flex:1; min-width:0; margin:0; font-weight:700; overflow-wrap:anywhere; } .talk small { display:block; font-weight:400; color:var(--sub); } .talk button { flex:none; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; } label.shot:has(#talkFile) { margin-bottom:8px; font-weight:700; } #talkHow { margin:0 0 10px; font-size:13px; color:var(--sub); } #newText, #oldAdd { padding-left:4px; padding-right:4px; font-size:15px; white-space:nowrap; } #talkEnd, #talkMore, #talkUndo { width:100%; margin-top:8px; }
 .seg { display:flex; gap:4px; margin-top:8px; padding:4px; border-radius:12px; background:#f6dce6; } .seg button { flex:1; min-width:0; padding:4px 2px; border:0; background:transparent; font-size:14px; font-weight:700; white-space:nowrap; } .seg button small { font-weight:400; color:var(--sub); } .seg [aria-pressed=true] { background:#fff; box-shadow:0 1px 3px #2b1a2230; } #pSort { margin-bottom:10px; } #plist h3 { margin:14px 0 6px; font-size:15px; } #plist h3:first-child { margin-top:4px; }
 .pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:6px; padding:7px 10px; border-radius:12px; box-shadow:0 1px 2px #2b1a2214; }
 .pl:disabled { opacity:1; cursor:default; } .pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
@@ -510,6 +510,7 @@ $('back').onclick = () => { if (!busy) { say(''); unpick(); detail(false); } };
 let talkText = '', talkShown = 10, talkMade = [];
 async function showTalk() {
   const { list } = await call('apiTalk', talkText);
+  list.sort((a, b) => !!b.hold - !!a.hold);   // 人が決める試合を上に
   $('talkBox').hidden = false;
   $('talkList').replaceChildren(...list.slice(0, talkShown).map(t => {
     const d = el('div', '', 'talk'), p = el('p', t.opponent ? 'vs ' + t.opponent : t.title || '相手の記載なし');
@@ -521,6 +522,15 @@ async function showTalk() {
       const b = el('button', t.state === 'more' ? '続きを足す' : '図にする');
       b.onclick = () => work('作成中…', create({}, t));
       d.append(b);
+    }
+    if (t.hold) {
+      const x = el('details'); x.append(el('summary', '中身を見る'), el('b', 'LINEの文'), el('pre', t.text));
+      for (const n of t.names) {
+        const u = el('ul');
+        u.append(...n.list.map(q => el('li', q.number + ' ' + (q.name || '名簿にない番号'), q.name ? '' : 'none')));
+        x.append(el('b', 'いつもの背番号だと(' + n.label + n.list.length + '人)'), u);
+      }
+      d.append(x);
     }
     return d;
   }));
@@ -1467,7 +1477,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/26 13:03';   // npm run stamp が入れる
+const VERSION = '12/26 13:08';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
