@@ -70,7 +70,7 @@ function talkState_(book, t) {
 }
 
 // 自動で登録してよいかを、書き込む前に確かめる。{hold: 理由} か {old: 結びつける過去の記録} を返す
-function talkCheck_(book, t, list) {
+function talkCheck_(book, t, list, focus) {
   var players = playersFor_(book, t.date);
   if (t.state !== 'more') {
     if (!t.opponent && !t.title) return { hold: '相手が書かれていません' };
@@ -85,7 +85,11 @@ function talkCheck_(book, t, list) {
     // 公式戦の番号は若い番号だけになる。別の選手で登録しないよう、人に確かめてもらう
     if (p.first.concat(p.second).every(function (n) { return Number(n) <= 30; })) return { hold: '公式戦の番号かもしれません' };
   }
-  // 同じ日の過去の記録と二重に数えない
+  // 同じ日の過去の記録と二重に数えない。注目選手が出ていない試合は、過去の記録とは別のもの
+  var year = focus.years[yearOf_(t.date)], mine = year ? year.number : focus.number;
+  var all = parseMessage_(t.text);
+  var inside = all.first.concat(all.second); all.subs.forEach(function (s) { inside = inside.concat(s.in); });
+  if (!mine || inside.indexOf(String(mine)) < 0) return {};
   if (t.state !== 'new' || !book.getSheetByName(SHEETS_.old.name)) return {};
   var ref = function (r) { return { old: { id: '履歴' + r._row, date: r['日付'], title: r['相手'] } }; };
   var like = function (x, y) { var a = nameKey_(x), b = nameKey_(y); return !!a && !!b && (b.indexOf(a) >= 0 || a.indexOf(b) >= 0); };
@@ -98,12 +102,13 @@ function talkCheck_(book, t, list) {
   var hit = day.filter(function (r) { return like(t.opponent, r['相手']); });
   if (hit.length === 1) return ref(hit[0]);
   var alone = list.filter(function (x) { return x.date === t.date; }).length === 1 && !readMatches_(book).some(function (m) { return m.date === t.date; });
-  if (day.length === 1 && alone) return ref(day[0]);
+  if (day.length === 1 && alone && /^(TRM|トレマ|練習試合)?$/i.test(String(day[0]['相手'] || '').normalize('NFKC').trim())) return ref(day[0]);
   return { hold: '過去の記録のどの試合か決められません(' + day.map(function (r) { return r['相手'] || '相手なし'; }).join('、') + ')' };
 }
 
 function talkList_(book, text) {
-  return talkMatches_(talkMessages_(text)).slice(0, 200).map(function (t) { var s = talkState_(book, t); t.state = s.state; t.id = s.id; return t; });
+  // 続きから始めるときは、前に取り出した試合の並びを受け取る
+  return (typeof text === 'string' ? talkMatches_(talkMessages_(text)) : text.map(function (t) { return { date: t.date, time: t.time, text: t.text, title: t.title, opponent: t.opponent }; })).slice(0, 200).map(function (t) { var s = talkState_(book, t); t.state = s.state; t.id = s.id; return t; });
 }
 
 // いつもの背番号だとだれになるか。登録してよいかを人が見て決めるため
@@ -118,10 +123,11 @@ function talkNames_(book, t) {
 // 古い順に limit 試合ずつ登録する。確かでない試合は登録せず、理由を hold に入れて返す
 function apiTalk_(text, limit) {
   var book = book_(), made = [], added = 0, rest = 0;
+  var focus = focus_(book, readPast_(book));
   var list = talkList_(book, text);
   list.slice().reverse().forEach(function (t) {
     if (t.state === 'same') return;
-    var c = talkCheck_(book, t, list);
+    var c = talkCheck_(book, t, list, focus);
     if (c.hold) { t.hold = c.hold; t.names = talkNames_(book, t); return; }
     if (made.length + added >= (limit || 0)) { rest++; return; }
     var v = apiCreate_(t.text, t.date, t.state === 'more' ? { replace: t.id } : { old: c.old });

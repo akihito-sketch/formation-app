@@ -75,7 +75,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
 .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
 .wide main { max-width:1100px; } html { scrollbar-gutter:stable; } .fresh { white-space:nowrap; }
-#talkBox { margin:12px 0; scroll-margin-top:64px; padding:12px; border:2px solid var(--go); border-radius:14px; background:#fff; } #talkBox h2 { margin:0; } .talk details { flex-basis:100%; margin:0; background:#fdf4f7; } .talk pre { margin:4px 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:14px; } .talk ul { columns:2; margin:4px 0 8px; padding:0; list-style:none; font-size:14px; } .talk .none { color:#a3200f; font-weight:700; } .talk details b { font-size:13px; } .talk { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .talk p { flex:1; min-width:0; margin:0; font-weight:700; overflow-wrap:anywhere; } .talk small { display:block; font-weight:400; color:var(--sub); } .talk button { flex:none; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; } label.shot:has(#talkFile) { margin-bottom:8px; font-weight:700; } #talkHow { margin:0 0 10px; font-size:13px; color:var(--sub); } #newText, #oldAdd { padding-left:4px; padding-right:4px; font-size:15px; white-space:nowrap; } #talkEnd, #talkMore, #talkUndo { width:100%; margin-top:8px; }
+#talkBox { margin:12px 0; scroll-margin-top:64px; padding:12px; border:2px solid var(--go); border-radius:14px; background:#fff; } #talkBox h2 { margin:0; } .talk details { flex-basis:100%; margin:0; background:#fdf4f7; } .talk pre { margin:4px 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:14px; } .talk ul { columns:2; margin:4px 0 8px; padding:0; list-style:none; font-size:14px; } .talk .none { color:#a3200f; font-weight:700; } .talk .skip { width:100%; margin-top:8px; background:#fff; color:var(--ink); border-color:var(--line); font-weight:400; } #talkRest { margin:0 0 8px; } .talk details b { font-size:13px; } .talk { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .talk p { flex:1; min-width:0; margin:0; font-weight:700; overflow-wrap:anywhere; } .talk small { display:block; font-weight:400; color:var(--sub); } .talk button { flex:none; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; } label.shot:has(#talkFile) { margin-bottom:8px; font-weight:700; } #talkHow { margin:0 0 10px; font-size:13px; color:var(--sub); } #newText, #oldAdd { padding-left:4px; padding-right:4px; font-size:15px; white-space:nowrap; } #talkEnd, #talkMore, #talkUndo { width:100%; margin-top:8px; }
 .seg { display:flex; gap:4px; margin-top:8px; padding:4px; border-radius:12px; background:#f6dce6; } .seg button { flex:1; min-width:0; padding:4px 2px; border:0; background:transparent; font-size:14px; font-weight:700; white-space:nowrap; } .seg button small { font-weight:400; color:var(--sub); } .seg [aria-pressed=true] { background:#fff; box-shadow:0 1px 3px #2b1a2230; } #pSort { margin-bottom:10px; } #plist h3 { margin:14px 0 6px; font-size:15px; } #plist h3:first-child { margin-top:4px; }
 .pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:6px; padding:7px 10px; border-radius:12px; box-shadow:0 1px 2px #2b1a2214; }
 .pl:disabled { opacity:1; cursor:default; } .pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
@@ -151,6 +151,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <dl id="fSum"></dl>
     <p id="fPos"></p></div>
     <h2 class="edit">試合を登録</h2>
+    <button id="talkRest" class="edit go" hidden></button>
     <label class="shot edit">保存したトーク履歴のファイルを選ぶ<input id="talkFile" type="file" accept=".txt,text/plain"></label>
     <p class="edit" id="talkHow">スマホは、LINEの「トーク履歴を送信」で送り先に「試合記録」を選ぶと、ファイルを選ばずに届きます。パソコンは、LINEの「トークを保存」で保存したファイルを選びます。</p>
     <div class="row edit"><button id="newText" aria-expanded="false">文章から取り込む</button><button id="oldAdd">手入力で登録</button></div>
@@ -378,7 +379,7 @@ async function fresh(fn, ...args) {
 function forget() {
   localStorage.removeItem(LS.pass);
   localStorage.removeItem(LS.cache);
-  endTalk();
+  localStorage.removeItem(TALK); endTalk();
   data = null; history = []; opened = false; snap = null; queue = []; tip('');
   $('view').hidden = true;
   setAll({ title: '試合記録', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
@@ -516,11 +517,28 @@ window.addEventListener('popstate', () => {
 $('back').onclick = () => { if (!busy) { say(''); unpick(); detail(false); } };
 // ---- LINEの「トーク履歴を送信」 ----
 // 端末の中だけで読み、試合の連絡だけを自動で保存する。履歴そのものは、どこにも送らない
-let talkText = '', talkShown = 10, talkMade = [];
+let talkText = null, talkShown = 10, talkMade = [];
+// 試合の連絡だけを端末に残し、途中で閉じても続きから始められるようにする。talkText は文字(届いた履歴)か、取り出した試合の並び
+const TALK = 'fmt_talk', TALK_NO = 'fmt_talk_no';
+const kept = k => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch (e) { return []; } };
+const keep = (k, v) => { try { v.length ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch (e) { /* 入りきらなければ、続きはあきらめる */ } };
+const talkKey = t => t.date + ' ' + t.time + ' ' + t.text.slice(0, 40);
+function keepTalk(list) {   // まだの試合だけを残す
+  const no = kept(TALK_NO);
+  keep(TALK, list.filter(t => t.state !== 'same' && !no.includes(talkKey(t))).map(({ date, time, text, title, opponent }) => ({ date, time, text, title, opponent })));
+  drawKept();
+}
+function drawKept() {
+  const n = kept(TALK).length;
+  $('talkRest').hidden = !n || !$('talkBox').hidden;
+  $('talkRest').textContent = 'LINEの取り込みの続き(' + n + '試合)';
+}
+$('talkRest').onclick = () => { if (!busy) readTalk(kept(TALK)); };
 async function showTalk() {
-  const { list } = await call('apiTalk', talkText);
+  const no = kept(TALK_NO), list = (await call('apiTalk', talkText)).list.filter(t => !no.includes(talkKey(t)));
   list.sort((a, b) => !!b.hold - !!a.hold);   // 人が決める試合を上に
   $('talkBox').hidden = false;
+  keepTalk(list);
   $('talkList').replaceChildren(...list.slice(0, talkShown).map(t => {
     const d = el('div', '', 'talk'), p = el('p', t.opponent ? 'vs ' + t.opponent : t.title || '相手の記載なし');
     p.prepend(el('small', t.date.slice(0, 4) + '年' + Number(t.date.slice(5, 7)) + '/' + Number(t.date.slice(8)) + ' ' + t.time + (t.opponent ? ' ' + t.title : '')));
@@ -539,6 +557,9 @@ async function showTalk() {
         u.append(...n.list.map(q => el('li', q.number + ' ' + (q.name || '名簿にない番号'), q.name ? '' : 'none')));
         x.append(el('b', 'いつもの背番号だと(' + n.label + n.list.length + '人)'), u);
       }
+      const skip = el('button', 'この試合は取り込まない', 'skip');
+      skip.onclick = () => { if (busy) return; keep(TALK_NO, [...kept(TALK_NO), talkKey(t)].slice(-300)); work('', showTalk); };
+      x.append(skip);
       d.append(x);
     }
     return d;
@@ -550,7 +571,7 @@ async function showTalk() {
     $('talkList').append(b);
   }
 }
-function endTalk() { talkText = ''; talkShown = 10; talkMade = []; $('talkUndo').hidden = true; $('talkBox').hidden = true; $('talkList').replaceChildren(); }
+function endTalk() { talkText = null; talkShown = 10; talkMade = []; $('talkUndo').hidden = true; $('talkBox').hidden = true; $('talkList').replaceChildren(); drawKept(); }
 $('talkEnd').onclick = endTalk;
 $('talkUndo').onclick = () => {
   if (busy || !confirm('今回取り込んだ' + talkMade.length + '試合を取り消しますか？ 前からあった試合は残ります')) return;
@@ -562,7 +583,8 @@ const readTalk = text => work('読み取り中…', async () => {
   let added = 0;
   try {
     for (;;) {   // 1回の保存が長くならないよう、少しずつ登録する
-      const r = await call('apiTalk', text, 8);
+      const r = await call('apiTalk', talkText, 8);
+      talkText = r.list; keepTalk(r.list);
       talkMade.push(...r.made); added += r.added;
       if (!r.rest || !(r.made.length + r.added)) break;
       say('取り込み中… あと' + r.rest + '試合');
@@ -587,7 +609,7 @@ $('talkFile').onchange = async () => {
 async function takeShared() {
   if (!window.caches || $('app').hidden || !snap) return;
   const box = await caches.open('share-inbox'), hit = await box.match('./shared');
-  if (!hit) return;
+  if (!hit) { drawKept(); return; }
   const text = await hit.text();
   while (busy) await new Promise(r => setTimeout(r, 100));
   await box.delete('./shared');
@@ -864,7 +886,7 @@ async function refresh() {
   const before = snap.rev;
   try {
     await post({ fn: 'load' });
-    if (role === 'edit') await call('apiInit');   // 新しい版で増えた列を足す
+    if (role === 'edit') while (await call('apiInit'));   // 新しい版で増えた列を足す
     if (snap.rev === before) return;
     if (busy || saving || picked || chosen.size || document.querySelector('dialog[open]')) { focusStale = true; return; }
     await redraw();
@@ -1119,7 +1141,7 @@ function drawFocus() {
   const list = Object.entries(pos).sort((a, b) => b[1] - a[1]).map(([s, n]) => s + ' ' + n + '試合');
   // 上のチームにいた期間。続いている試合をまとめて出す
   const spans = [];
-  [...f.matches].reverse().forEach(m => {
+  [...on].reverse().forEach(m => {   // 出ていない試合では、期間を区切らない
     const last = spans[spans.length - 1];
     if (last && last.team === (m.team || '')) { last.to = m.date; last.n++; }
     else spans.push({ team: m.team || '', from: m.date, to: m.date, n: 1 });
@@ -1486,7 +1508,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/26 13:16';   // npm run stamp が入れる
+const VERSION = '12/26 13:19';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

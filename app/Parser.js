@@ -1,7 +1,10 @@
 // 文面の解析。スプレッドシートには触らない。
 
 function normalizeText_(text) {
-  return String(text || '').normalize('NFKC').replace(/\r\n?/g, '\n').replace(/[。、,・]/g, '.');
+  return String(text || '').normalize('NFKC').replace(/\r\n?/g, '\n').replace(/[。、,・]/g, '.')
+    .replace(/🆚/g, ' vs ').replace(/(^|[\s\d.])アウト(?=[\s\d.]|$)/gm, '$1out').replace(/(^|[\s\d.])イン(?=[\s\d.]|$)/gm, '$1in').replace(/\bI\.N\b|(\d)I\.N\b/g, '$1in')
+    // 「59アウト」「79.67 OUT」のように後ろに付く形を、前に付ける
+    .replace(/^((?:\d{1,2}:\d{2}[^\S\n]+(?:[^\s\d]+[^\S\n]+)+)?)(\d{1,3}(?:[^\S\n]*\.[^\S\n]*\d{1,3}|[^\S\n]+\d{1,3})*)[^\S\n]*\.?[^\S\n]*(in|out)[^\S\n]*$/gim, '$1$3 $2');
 }
 
 function numbersIn_(s) {
@@ -48,6 +51,7 @@ function parseMessage_(text) {
     first: [], second: [], hasSecond: false, firstAt: '', kickoff: false, halfAt: '', secondAt: '', endAt: '', subs: [], goals: [], warnings: []
   };
   var LIST = '\\d{1,3}(?:\\s*\\.\\s*\\d{1,3})*\\s*\\.?';
+  var SWAP = '\\d{1,3}(?:[\\s.]+\\d{1,3}(?!\\d*\\s*分))*\\s*\\.?';   // 交代は「10 46」と空けて書くこともある
   var state = 'start';   // start / first / half / second / end
   var target = null;     // 番号だけの行を足す先
   var sub = null;
@@ -88,8 +92,8 @@ function parseMessage_(text) {
     }
 
     // 交代
-    var inM = body.match(new RegExp('(?:^|[^a-z])in[\\s:.]*(' + LIST + ')', 'i'));
-    var outM = body.match(new RegExp('(?:^|[^a-z])out[\\s:.]*(' + LIST + ')', 'i'));
+    var inM = body.match(new RegExp('(?:^|[^a-z])in[\\s:.]*(' + SWAP + ')', 'i'));
+    var outM = body.match(new RegExp('(?:^|[^a-z])out[\\s:.]*(' + SWAP + ')', 'i'));
     if (inM || outM) {
       if (!sub || (inM && sub.in.length) || (outM && sub.out.length)) {
         sub = { time: time, half: state === 'second' || state === 'end' ? 'second' : 'first', in: [], out: [] };
@@ -102,7 +106,7 @@ function parseMessage_(text) {
     }
 
     // 得点
-    var g = body.match(new RegExp('(?:得点|ゴール)\\s*(?:者)?[\\s:]*(' + LIST + ')')) ||
+    var g = body.match(new RegExp('(?:得点|ゴール)\\s*(?:者|PK)?[\\s:]*(' + LIST + ')')) ||
             body.match(/(\d{1,3})\s*番?\s*(?:得点|ゴール)/);
     if (g) {
       numbersIn_(g[1]).forEach(function (n) { r.goals.push({ time: time, number: n }); });
@@ -139,7 +143,7 @@ function parseMessage_(text) {
       }
       head = head.replace(/前半(開始|スタメン|メンバー)?/, '').trim();
       var vs = head.match(/^(.*?)\s*(?:vs\.?|対)\s*(.+)$/i);
-      if (vs) { r.title = vs[1].trim(); r.opponent = vs[2].trim(); }
+      if (vs) { r.title = vs[1].trim() || r.title; r.opponent = vs[2].trim(); }
       else if (head && !r.title) r.title = head;
       if (vs || tail || /前半/.test(body)) { state = 'first'; target = r.first; }
       if (tail) push_(r.first, tail[1]);

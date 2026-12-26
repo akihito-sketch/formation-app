@@ -708,3 +708,34 @@ test('トーク履歴の試合を自動で登録し、確かでないものは�
   assert.equal(g.call('apiLoad').matches.length, before - 1);
   assert.equal(g.sheets['配置'].v.length, 1);
 });
+
+test('「59アウト」「アウト2.54」「OUT 10 46」の交代と、🆚の相手を読む', () => {
+  const p = app().parseMessage_('10:00 連絡者 東海リーグ\n🆚A大学\n1.2.3.4.5.6.7.8.9.10.11\n10:10 連絡者 5アウト\n15イン\n10:20 連絡者 アウト2.4\nイン22.24\n10:30 連絡者 OUT 10 11\nIN 20 21\n10:40 連絡者 得点PK7');
+  assert.deepEqual([p.title, p.opponent], ['東海リーグ', 'A大学']);
+  assert.deepEqual(plain(p.subs.map(s => [s.out, s.in])), [[['5'], ['15']], [['2', '4'], ['22', '24']], [['10', '11'], ['20', '21']]]);
+  assert.equal(p.goals.length, 1);
+});
+
+test('注目選手が出ていない試合に、過去の記録を結びつけない', () => {
+  const talk = '2026/12/20(日)\n09:00\t連絡者\t"TRM vs A高校\n42.48.80.37.58.18.96.33.34.43.39"';
+  const link = n => {
+    const g = app(); g.call('apiSetFocus', n);
+    g.call('apiImportHistory', '学年,日付,相手\n2,2026-12-20,TRM');
+    g.call('apiTalk', talk, 8);
+    const v = g.sheets['出場履歴'].v; return v[1][v[0].indexOf('試合ID')] || '';
+  };
+  assert.ok(link('58'));
+  assert.equal(link('27'), '');
+});
+
+test('読み取り方が変わったら、登録済みの試合を1回だけ読み直す', () => {
+  const g = app(), v = g.call('apiCreate', EXAMPLE, '2026-12-25');
+  while (g.call('apiInit'));
+  const before = JSON.stringify(g.sheets['配置'].v);
+  g.sheets['設定'].v = g.sheets['設定'].v.filter(r => r[0] !== 'READ');
+  g.sheets['配置'].v = g.sheets['配置'].v.filter(r => r[1] !== '交代後');
+  while (g.call('apiInit'));
+  assert.equal(g.sheets['配置'].v.length, JSON.parse(before).length);
+  assert.equal(g.call('apiOpen', v.match.id).match.id, v.match.id);
+  assert.equal(g.call('apiInit'), false);
+});

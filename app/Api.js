@@ -17,8 +17,43 @@ function apiTable_() {
 }
 
 // 足りないシートと列を作る。あるデータは変えない。
+// 読み取り方が良くなったときは、登録済みの試合も1回だけ読み直す。残りがあれば true を返す
+var READ_VERSION_ = '2';
 function apiInit_() {
-  ensureSheets_(book_());
+  var book = book_();
+  ensureSheets_(book);
+  var done = (setting_('READ') || '').split('|');   // 版|済んだ試合ID,…
+  if (done[0] === READ_VERSION_ && done[1] === '*') return false;
+  var ids = done[0] === READ_VERSION_ && done[1] ? done[1].split(',') : [], n = 0, rest = false;
+  readMatches_(book).forEach(function (m) {
+    if (ids.indexOf(m.id) >= 0 || rest) return;
+    if (n >= 8) { rest = true; return; }
+    ids.push(m.id);
+    if (reread_(book, m)) n++;
+  });
+  saveSetting_('READ', READ_VERSION_ + '|' + (rest ? ids.join(',') : '*'));
+  return rest;
+}
+
+// 手で直した配置は、顔ぶれが同じ区分なら残る
+function reread_(book, m) {
+  var p = parseMessage_(m.readable), changed = false;
+  if (!m.opponent && p.opponent && (/🆚/.test(m.title) || m.title === p.title || !m.title)) {
+    var row = rows_(book, 'matches').filter(function (r) { return r['試合ID'] === m.id; })[0];
+    setCell_(sheet_(book, 'matches'), row, '大会/TRM', p.title);
+    setCell_(sheet_(book, 'matches'), row, '相手', p.opponent);
+    changed = true;
+  }
+  if (!p.first.length) return changed;
+  var who = function (l) { return l.map(function (x) { return x.number || ''; }).sort().join(); };
+  var fresh = buildStages_(p, playersFor_(book, m.date), readSlots_(book)), had = lineupRows_(book, m.id);
+  var same = Object.keys(fresh).every(function (k) {
+    return who(fresh[k]) === who(had.filter(function (r) { return r['区分'] === STAGE_NAMES_[k]; }).map(function (r) { return { number: num_(r['背番号']) }; }));
+  });
+  var goals = rows_(book, 'goals').filter(function (r) { return r['試合ID'] === m.id; }).length;
+  if (same && goals === p.goals.length) return changed;
+  apiCreate_(m.text, m.date, { replace: m.id });
+  return true;
 }
 
 // 最初の1回だけ、窓口に入れておいた記録を取り込む
