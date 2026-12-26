@@ -1,7 +1,7 @@
 // 画面のファイルを端末に置き、起動のたびに取り直さない。窓口(GAS)との通信は別サイトなので、ここでは扱わない。
 // C は中身から作る版の印。ファイルを変えたら npm run stamp で付け直す(忘れるとテストが止まる)。
-const C = 'formation-ccefc29c1a';
-const FILES = ['./', './manifest.json', ...['Store', 'Book', 'Parser', 'Placement', 'Names', 'Years', 'Focus', 'History', 'Roster', 'Scan', 'Api'].map(f => `./app/${f}.js`)];
+const C = 'formation-9fb047210d';
+const FILES = ['./', './manifest.json', ...['Store', 'Book', 'Parser', 'Placement', 'Names', 'Years', 'Focus', 'History', 'Roster', 'Scan', 'Talk', 'Api'].map(f => `./app/${f}.js`)];
 self.addEventListener('install', e => {
   self.skipWaiting();
   // 新旧が混ざらないよう、版の印を付けて全部取り直す
@@ -13,6 +13,15 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('formation-') && k !== C).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {
+  // LINEの共有から「試合記録」を選ぶと、ここにトーク履歴が届く。どこにも送らず端末に置き、画面に渡す
+  if (e.request.method === 'POST' && e.request.url === new URL('./share', registration.scope).href) {
+    e.respondWith(e.request.formData().then(async d => {
+      const f = d.get('talk'), text = f && f.text ? await f.text() : d.get('text') || '';
+      await (await caches.open('share-inbox')).put('./shared', new Response(text));
+      return Response.redirect('./', 303);
+    }));
+    return;
+  }
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(C).then(c => c.match(e.request, { ignoreSearch: true })).then(r => r || fetch(e.request)));
 });

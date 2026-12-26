@@ -2,14 +2,14 @@
 
 // 値は「編集者だけの操作か」
 var API_ = {
-  apiLoad: false, apiOpen: false,
+  apiLoad: false, apiTalk: true, apiOpen: false,
   apiInit: true, apiCreate: true, apiSwap: true, apiSwaps: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
   apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true, apiRename: true, apiKit: true, apiSetGroups: true
 };
 
 function apiTable_() {
   return {
-    apiLoad: apiLoad_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_, apiSwaps: apiSwaps_,
+    apiLoad: apiLoad_, apiTalk: apiTalk_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_, apiSwaps: apiSwaps_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
     apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_,
     apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_, apiRename: apiRename_, apiKit: apiKit_, apiSetGroups: apiSetGroups_
@@ -161,25 +161,43 @@ function apiCreate_(text, date, opts) {
     var matches = readMatches_(book);
     var same = matches.filter(function (m) { return m.text === text && m.date === day; })[0];
     if (opts.old) findOld_(book, opts.old);
-    if (same) {
+    if (same && same.id !== opts.replace) {
       linkOld_(book, opts.old, same.id);
       var opened = view_(book, same.id);
       opened.notice = '同じ文面の試合があるため、保存済みの配置を開きました';
       return opened;
     }
     var players = playersFor_(book, day);
-    checkMap_(opts.map, players);
-    var t = translate_(text, players, { official: !!opts.official, map: opts.map, memory: readMemory_(book, matches, day) });
+    var map = {}, official = !!opts.official;
+    if (opts.replace && book.getSheetByName(SHEETS_.readings.name)) {   // 続きのときは、前に選んだ読み替えを使う
+      rows_(book, 'readings').filter(function (r) { return r['試合ID'] === opts.replace; }).forEach(function (r) {
+        map[r[SHEETS_.readings.head[1]]] = r[SHEETS_.readings.head[2]];
+        if (/^番号:/.test(r[SHEETS_.readings.head[1]])) official = true;
+      });
+    }
+    for (var k in opts.map || {}) map[k] = opts.map[k];
+    checkMap_(map, players);
+    var t = translate_(text, players, { official: official, map: map, memory: readMemory_(book, matches, day) });
     if (t.need.length) {
       return { need: t.need, players: players.map(function (p) { return { number: p.number, name: p.name, grade: p.grade }; }) };
     }
     var parsed = parseMessage_(t.text);
     if (!parsed.first.length) throw new Error('出場した選手の番号や名前が見つかりません');
     var stages = buildStages_(parsed, players, readSlots_(book));
-    var id = 'M' + newId_();
+    var id = opts.replace || 'M' + newId_();
+    var before = [];
+    if (opts.replace) {   // 続きが届いた試合。顔ぶれの変わらない区分は、手で直した配置を残す
+      var old = rows_(book, 'matches').filter(function (r) { return r['試合ID'] === id; })[0];
+      if (!old) throw new Error('試合が見つかりません');
+      before = lineupRows_(book, id);
+      dropRows_(book, 'lineups', id); dropRows_(book, 'goals', id); dropRows_(book, 'readings', id);
+    }
     var lineup = [];
     Object.keys(stages).forEach(function (key) {
-      stages[key].forEach(function (a) {
+      var was = before.filter(function (r) { return r['区分'] === STAGE_NAMES_[key]; });
+      var who = function (l) { return l.map(function (x) { return x.number || ''; }).sort().join(); };
+      var kept = was.map(function (r) { return { slotId: r['枠ID'], number: num_(r['背番号']), guessed: r['推測'] === '推測' }; });
+      (kept.length && who(kept) === who(stages[key]) ? kept : stages[key]).forEach(function (a) {
         lineup.push([id, STAGE_NAMES_[key], a.slotId, a.number, a.guessed ? '推測' : '']);
       });
     });
@@ -193,6 +211,12 @@ function apiCreate_(text, date, opts) {
       '元の文面': text, '読み替えた文面': changed ? t.text : ''
     };
     var matchSheet = sheet_(book, 'matches');
+    if (opts.replace) {
+      var now = rows_(book, 'matches').filter(function (r) { return r['試合ID'] === id; })[0];
+      ['前半スコア', '元の文面', '読み替えた文面'].forEach(function (h) { if (header_(matchSheet).indexOf(h) >= 0) setCell_(matchSheet, now, h, row[h]); });
+      linkOld_(book, opts.old, id);
+      return view_(book, id);
+    }
     append_(matchSheet, [header_(matchSheet).map(function (h) { return row[h] || ''; })]);
     linkOld_(book, opts.old, id);
     return view_(book, id);
@@ -286,3 +310,8 @@ function parseCsv_(text, comma) {
   return rows.filter(function (r) { return r.join('').trim(); });
 }
 
+
+function dropRows_(book, key, id) {
+  if (!book.getSheetByName(SHEETS_[key].name)) return;
+  rows_(book, key).filter(function (r) { return r['試合ID'] === id; }).reverse().forEach(function (r) { sheet_(book, key).deleteRow(r._row); });
+}

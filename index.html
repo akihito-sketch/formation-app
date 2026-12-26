@@ -75,6 +75,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
 .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
 .wide main { max-width:1100px; } html { scrollbar-gutter:stable; } .fresh { white-space:nowrap; }
+#talkBox { margin:12px 0; padding:12px; border:2px solid var(--go); border-radius:14px; background:#fff; } #talkBox h2 { margin:0; } .talk { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .talk p { flex:1; min-width:0; margin:0; font-weight:700; overflow-wrap:anywhere; } .talk small { display:block; font-weight:400; color:var(--sub); } .talk button { flex:none; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; } label.shot:has(#talkFile) { margin-bottom:8px; font-weight:700; } #newText, #oldAdd { padding-left:4px; padding-right:4px; font-size:15px; white-space:nowrap; } #talkEnd, #talkMore { width:100%; margin-top:8px; }
 .seg { display:flex; gap:4px; margin-top:8px; padding:4px; border-radius:12px; background:#f6dce6; } .seg button { flex:1; min-width:0; padding:4px 2px; border:0; background:transparent; font-size:14px; font-weight:700; white-space:nowrap; } .seg button small { font-weight:400; color:var(--sub); } .seg [aria-pressed=true] { background:#fff; box-shadow:0 1px 3px #2b1a2230; } #pSort { margin-bottom:10px; } #plist h3 { margin:14px 0 6px; font-size:15px; } #plist h3:first-child { margin-top:4px; }
 .pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:6px; padding:7px 10px; border-radius:12px; box-shadow:0 1px 2px #2b1a2214; }
 .pl:disabled { opacity:1; cursor:default; } .pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
@@ -138,11 +139,18 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 
   <div id="match">
   <div id="focus">
+    <section id="talkBox" class="edit" hidden>
+      <h2>LINEから届いた試合</h2>
+      <div id="talkList"></div>
+      <label class="check"><input id="talkOfficial" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
+      <button id="talkEnd">閉じる</button>
+    </section>
     <div id="hero" class="edit"><div id="fHead"></div>
     <select id="fGrade" aria-label="学年" hidden></select>
     <dl id="fSum"></dl>
     <p id="fPos"></p></div>
     <h2 class="edit">試合を登録</h2>
+    <label class="shot edit">LINEのトーク履歴から登録<input id="talkFile" type="file" accept=".txt,text/plain"></label>
     <div class="row edit"><button id="newText" aria-expanded="false">文章から取り込む</button><button id="oldAdd">手入力で登録</button></div>
     <div id="newBox" class="edit" hidden>
       <p id="newFor"></p>
@@ -307,6 +315,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 <script src="app/History.js"></script>
 <script src="app/Roster.js"></script>
 <script src="app/Scan.js"></script>
+<script src="app/Talk.js"></script>
 <script src="app/Api.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -367,6 +376,7 @@ async function fresh(fn, ...args) {
 function forget() {
   localStorage.removeItem(LS.pass);
   localStorage.removeItem(LS.cache);
+  endTalk();
   data = null; history = []; opened = false; snap = null; queue = []; tip('');
   $('view').hidden = true;
   setAll({ title: '試合記録', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
@@ -401,7 +411,7 @@ $('wordForm').onsubmit = e => {
     localStorage.setItem(LS.pass, r.pass);
     $('word').value = '';
     screen(); await loadList();
-  });
+  }).then(takeShared);
 };
 $('wordGo').onclick = () => {
   if (byWord()) { say('合言葉を変えるときは、一度ログアウトし、「忘れたとき」からGoogleでログインしてください', true); return; }
@@ -437,7 +447,7 @@ $('qrGo').onclick = () => work('QRコードを作成中…', async () => {
 $('qrClose').onclick = () => $('qr').close();
 $('qr').onclose = () => { clearTimeout(qrTimer); $('qrBox').replaceChildren(); };
 window.addEventListener('hashchange', () => { if (/^#t=/.test(location.hash)) location.reload(); });
-$('logout').onclick = () => { if (confirm('この端末からログアウトし、保存してある名簿も消しますか？')) { forget(); say(''); } };
+$('logout').onclick = () => { if (confirm('この端末からログアウトし、保存してある名簿も消しますか？')) { forget(); if (window.caches) caches.delete('share-inbox'); say(''); } };
 
 function say(text, err) {
   $('msg').textContent = text || '';
@@ -493,6 +503,56 @@ function detail(on) {
   if (!on && focusStale) work('読み込み中…', redraw);
 }
 $('back').onclick = () => { if (!busy) { say(''); unpick(); detail(false); } };
+// ---- LINEの「トーク履歴を送信」 ----
+// 端末の中だけで読み、「図にする」を押した試合の連絡だけを保存する。履歴そのものは、どこにも送らない
+let talkText = '', talkShown = 10;
+async function showTalk() {
+  const list = await call('apiTalk', talkText);
+  $('talkBox').hidden = false;
+  $('talkList').replaceChildren(...list.slice(0, talkShown).map(t => {
+    const d = el('div', '', 'talk'), p = el('p', t.opponent ? 'vs ' + t.opponent : t.title || '相手の記載なし');
+    p.prepend(el('small', t.date.slice(0, 4) + '年' + Number(t.date.slice(5, 7)) + '/' + Number(t.date.slice(8)) + ' ' + t.time + (t.opponent ? ' ' + t.title : '')));
+    d.append(p);
+    if (t.state === 'same') d.append(el('span', '✓ 登録済み'));
+    else {
+      const b = el('button', t.state === 'more' ? '続きを足す' : '図にする');
+      b.onclick = () => work('作成中…', create({}, t));
+      d.append(b);
+    }
+    return d;
+  }));
+  if (!list.length) $('talkList').append(el('p', 'メンバーの番号が書かれた試合の連絡が見つかりませんでした'));
+  if (list.length > talkShown) {
+    const b = el('button', '前の試合も見る(あと' + (list.length - talkShown) + '試合)'); b.id = 'talkMore';
+    b.onclick = () => { talkShown += 20; work('読み取り中…', showTalk); };
+    $('talkList').append(b);
+  }
+}
+function endTalk() { talkText = ''; talkShown = 10; $('talkBox').hidden = true; $('talkList').replaceChildren(); }
+$('talkEnd').onclick = endTalk;
+const readTalk = text => work('読み取り中…', async () => {
+  talkText = text; talkShown = 10;
+  go('match');
+  await showTalk();
+  $('talkBox').scrollIntoView({ block: 'start' });
+});
+$('talkFile').onchange = async () => {
+  const f = $('talkFile').files[0];
+  if (!f) return;
+  const text = await f.text();
+  $('talkFile').value = '';
+  readTalk(text);
+};
+// 共有で届いた履歴は sw.js が端末に置いている。受け取ったらすぐ消す
+async function takeShared() {
+  if (!window.caches || $('app').hidden || !snap) return;
+  const box = await caches.open('share-inbox'), hit = await box.match('./shared');
+  if (!hit) return;
+  const text = await hit.text();
+  while (busy) await new Promise(r => setTimeout(r, 100));
+  await box.delete('./shared');
+  await readTalk(text);
+}
 let newOld = null, dayWas = '';   // newOld は、図を付ける先の試合
 function newBox(on, old) {
   if (newOld) $('date').value = dayWas;
@@ -675,22 +735,24 @@ $('reload').onclick = () => work('読み込み中…', async () => {
   show(await fresh('apiOpen', data.match.id), true);
   return '最新の配置です';
 });
-const create = map => async () => {
-  const r = await call('apiCreate', $('text').value, $('date').value, { official: $('official').checked, map, old: newOld && { id: newOld.id, date: newOld.date, title: newOld.title } });
-  if (r.need) return askWho(r, map);
+// t は、LINEのトーク履歴から選んだ試合。なければ貼り付けた文面を使う
+const create = (map, t) => async () => {
+  const r = t ? await call('apiCreate', t.text, t.date, { official: $('talkOfficial').checked, map, replace: t.id })
+    : await call('apiCreate', $('text').value, $('date').value, { official: $('official').checked, map, old: newOld && { id: newOld.id, date: newOld.date, title: newOld.title } });
+  if (r.need) return askWho(r, map, t);
   $('who').close();
   history = [];
   show(r);
-  newBox(false);
-  $('text').value = '';
-  $('official').checked = false;
+  if (t) $('talkOfficial').checked = false;
+  else { newBox(false); $('text').value = ''; $('official').checked = false; }
   await redraw();
-  return r.notice || '作成しました';
+  if (t) await showTalk();
+  return r.notice || (t && t.id ? '続きを足しました' : '作成しました');
 };
 $('create').onclick = () => work('作成中…', create({}));
 
 // 自動で決められない名前と、公式戦の番号を選んでもらう。前の試合で選んだ答えは最初から入れておく
-function askWho(r, map) {
+function askWho(r, map, t) {
   const byNo = r.players.sort((a, b) => a.number - b.number);
   const text = p => p.number + ' ' + p.name + (p.grade ? ' ' + p.grade + '年' : '');
   $('whoNote').textContent = r.need.some(n => n.official) ? '左が公式戦の番号です。渡された番号表を見て選んでください。次からは前回の答えが最初から入ります' : '名簿だけでは決められなかった名前です';
@@ -711,7 +773,7 @@ function askWho(r, map) {
     for (const s of $('whoList').querySelectorAll('select')) next[s.dataset.key] = s.value;
     $('whoErr').textContent = ''; $('whoSave').disabled = true;
     await work('作成中…', async () => {
-      try { return await create(next)(); }
+      try { return await create(next, t)(); }
       catch (err) { if ($('who').open) $('whoErr').textContent = err.message; throw err; }
     });
     $('whoSave').disabled = false;
@@ -766,6 +828,7 @@ async function refresh() {
     if (snap.rev === before) return;
     if (busy || saving || picked || chosen.size || document.querySelector('dialog[open]')) { focusStale = true; return; }
     await redraw();
+    if (talkText) await showTalk();
     if (data && !$('view').hidden) show(await call('apiOpen', data.match.id), true);
   } catch (e) { if (!busy) say(e.message, true); }
   finally { $('app').dataset.fresh = 1; }
@@ -1378,15 +1441,15 @@ screen();
 if (!$('app').hidden) {
   try {
     const c = JSON.parse(localStorage.getItem(LS.cache));
-    if (c && c.sheets) { take(c); redraw().then(refresh); }
+    if (c && c.sheets) { take(c); redraw().then(takeShared).then(refresh); }
   } catch (e) { snap = null; localStorage.removeItem(LS.cache); }
-  if (!snap) work('読み込み中…(はじめは少しかかります)', loadList);
+  if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 if ('serviceWorker' in navigator) {
   // 新しい版が届いたら、入力の途中でなければ開き直す
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (had && !busy && !saving && !picked && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('textarea')].some(t => t.value)) location.reload();
+    if (had && !busy && !saving && !picked && !talkText && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('textarea')].some(t => t.value)) location.reload();
   });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
