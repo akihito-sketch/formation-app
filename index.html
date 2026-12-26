@@ -75,7 +75,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
 .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; min-width:0; } .row .go { margin:0; }
 .wide main { max-width:1100px; } html { scrollbar-gutter:stable; } .fresh { white-space:nowrap; }
-#talkBox { margin:12px 0; padding:12px; border:2px solid var(--go); border-radius:14px; background:#fff; } #talkBox h2 { margin:0; } .talk { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .talk p { flex:1; min-width:0; margin:0; font-weight:700; overflow-wrap:anywhere; } .talk small { display:block; font-weight:400; color:var(--sub); } .talk button { flex:none; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; } label.shot:has(#talkFile) { margin-bottom:8px; font-weight:700; } #talkHow { margin:0 0 10px; font-size:13px; color:var(--sub); } #newText, #oldAdd { padding-left:4px; padding-right:4px; font-size:15px; white-space:nowrap; } #talkEnd, #talkMore { width:100%; margin-top:8px; }
+#talkBox { margin:12px 0; scroll-margin-top:64px; padding:12px; border:2px solid var(--go); border-radius:14px; background:#fff; } #talkBox h2 { margin:0; } .talk { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .talk p { flex:1; min-width:0; margin:0; font-weight:700; overflow-wrap:anywhere; } .talk small { display:block; font-weight:400; color:var(--sub); } .talk button { flex:none; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; } label.shot:has(#talkFile) { margin-bottom:8px; font-weight:700; } #talkHow { margin:0 0 10px; font-size:13px; color:var(--sub); } #newText, #oldAdd { padding-left:4px; padding-right:4px; font-size:15px; white-space:nowrap; } #talkEnd, #talkMore, #talkUndo { width:100%; margin-top:8px; }
 .seg { display:flex; gap:4px; margin-top:8px; padding:4px; border-radius:12px; background:#f6dce6; } .seg button { flex:1; min-width:0; padding:4px 2px; border:0; background:transparent; font-size:14px; font-weight:700; white-space:nowrap; } .seg button small { font-weight:400; color:var(--sub); } .seg [aria-pressed=true] { background:#fff; box-shadow:0 1px 3px #2b1a2230; } #pSort { margin-bottom:10px; } #plist h3 { margin:14px 0 6px; font-size:15px; } #plist h3:first-child { margin-top:4px; }
 .pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:6px; padding:7px 10px; border-radius:12px; box-shadow:0 1px 2px #2b1a2214; }
 .pl:disabled { opacity:1; cursor:default; } .pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
@@ -143,6 +143,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
       <h2>LINEから届いた試合</h2>
       <div id="talkList"></div>
       <label class="check"><input id="talkOfficial" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
+      <button id="talkUndo" hidden></button>
       <button id="talkEnd">閉じる</button>
     </section>
     <div id="hero" class="edit"><div id="fHead"></div>
@@ -505,16 +506,17 @@ function detail(on) {
 }
 $('back').onclick = () => { if (!busy) { say(''); unpick(); detail(false); } };
 // ---- LINEの「トーク履歴を送信」 ----
-// 端末の中だけで読み、「図にする」を押した試合の連絡だけを保存する。履歴そのものは、どこにも送らない
-let talkText = '', talkShown = 10;
+// 端末の中だけで読み、試合の連絡だけを自動で保存する。履歴そのものは、どこにも送らない
+let talkText = '', talkShown = 10, talkMade = [];
 async function showTalk() {
-  const list = await call('apiTalk', talkText);
+  const { list } = await call('apiTalk', talkText);
   $('talkBox').hidden = false;
   $('talkList').replaceChildren(...list.slice(0, talkShown).map(t => {
     const d = el('div', '', 'talk'), p = el('p', t.opponent ? 'vs ' + t.opponent : t.title || '相手の記載なし');
     p.prepend(el('small', t.date.slice(0, 4) + '年' + Number(t.date.slice(5, 7)) + '/' + Number(t.date.slice(8)) + ' ' + t.time + (t.opponent ? ' ' + t.title : '')));
+    if (t.hold) p.append(el('small', t.hold));
     d.append(p);
-    if (t.state === 'same') d.append(el('span', '✓ 登録済み'));
+    if (t.state === 'same') d.append(el('span', talkMade.includes(t.id) ? '✓ 取り込みました' : '✓ 登録済み'));
     else {
       const b = el('button', t.state === 'more' ? '続きを足す' : '図にする');
       b.onclick = () => work('作成中…', create({}, t));
@@ -529,13 +531,31 @@ async function showTalk() {
     $('talkList').append(b);
   }
 }
-function endTalk() { talkText = ''; talkShown = 10; $('talkBox').hidden = true; $('talkList').replaceChildren(); }
+function endTalk() { talkText = ''; talkShown = 10; talkMade = []; $('talkUndo').hidden = true; $('talkBox').hidden = true; $('talkList').replaceChildren(); }
 $('talkEnd').onclick = endTalk;
+$('talkUndo').onclick = () => {
+  if (busy || !confirm('今回取り込んだ' + talkMade.length + '試合を取り消しますか？ 前からあった試合は残ります')) return;
+  work('取り消し中…', async () => { await call('apiTalkUndo', talkMade); endTalk(); await redraw(); return '取り消しました'; });
+};
 const readTalk = text => work('読み取り中…', async () => {
-  talkText = text; talkShown = 10;
+  talkText = text; talkShown = 10; talkMade = [];
   go('match');
-  await showTalk();
-  $('talkBox').scrollIntoView({ block: 'start' });
+  let added = 0;
+  try {
+    for (;;) {   // 1回の保存が長くならないよう、少しずつ登録する
+      const r = await call('apiTalk', text, 8);
+      talkMade.push(...r.made); added += r.added;
+      if (!r.rest || !(r.made.length + r.added)) break;
+      say('取り込み中… あと' + r.rest + '試合');
+    }
+  } finally {
+    $('talkUndo').hidden = !talkMade.length;
+    $('talkUndo').textContent = '今回取り込んだ' + talkMade.length + '試合を取り消す';
+    if (talkMade.length + added) await redraw();
+    await showTalk();
+    $('talkBox').scrollIntoView({ block: 'start' });
+  }
+  return talkMade.length || added ? [talkMade.length && talkMade.length + '試合を取り込みました', added && added + '試合に続きを足しました'].filter(Boolean).join('。') : '新しく取り込める試合はありませんでした';
 });
 $('talkFile').onchange = async () => {
   const f = $('talkFile').files[0];

@@ -69,7 +69,65 @@ function talkState_(book, t) {
   return { state: more ? 'more' : 'same', id: had.id };
 }
 
-function apiTalk_(text) {
-  var list = talkMatches_(talkMessages_(text));
-  return list.slice(0, 200).map(function (t) { var s = talkState_(book_(), t); t.state = s.state; t.id = s.id; return t; });
+// 自動で登録してよいかを、書き込む前に確かめる。{hold: 理由} か {old: 結びつける過去の記録} を返す
+function talkCheck_(book, t, list) {
+  var players = playersFor_(book, t.date);
+  if (t.state !== 'more') {
+    if (!t.opponent && !t.title) return { hold: '相手が書かれていません' };
+    var r = translate_(t.text, players, { memory: readMemory_(book, readMatches_(book), t.date) });
+    if (r.need.length) return { hold: '名簿だけでは決められない名前があります' };
+    var p = parseMessage_(r.text);
+    if (!p.first.length) return { hold: 'メンバーを読み取れません' };
+    buildStages_(p, players, readSlots_(book));
+    if (unknownNumbers_(p, players).length) return { hold: '名簿にない番号があります' };
+    var bad = p.warnings.filter(function (w) { return !/飛ばしました|引き継ぎました/.test(w); })[0];
+    if (bad) return { hold: bad };
+    // 公式戦の番号は若い番号だけになる。別の選手で登録しないよう、人に確かめてもらう
+    if (p.first.concat(p.second).every(function (n) { return Number(n) <= 30; })) return { hold: '公式戦の番号かもしれません' };
+  }
+  // 同じ日の過去の記録と二重に数えない
+  if (t.state !== 'new' || !book.getSheetByName(SHEETS_.old.name)) return {};
+  var ref = function (r) { return { old: { id: '履歴' + r._row, date: r['日付'], title: r['相手'] } }; };
+  var like = function (x, y) { var a = nameKey_(x), b = nameKey_(y); return !!a && !!b && (b.indexOf(a) >= 0 || a.indexOf(b) >= 0); };
+  // 同じ日のほかの試合の分だと分かる記録は除く
+  var others = readMatches_(book).concat(list.filter(function (x) { return x !== t; })).filter(function (x) { return x.date === t.date && !like(x.opponent, t.opponent); });
+  var day = rows_(book, 'old').filter(function (r) {
+    return r['日付'] === t.date && !r['試合ID'] && !others.some(function (x) { return like(x.opponent, r['相手']); });
+  });
+  if (!day.length) return {};
+  var hit = day.filter(function (r) { return like(t.opponent, r['相手']); });
+  if (hit.length === 1) return ref(hit[0]);
+  var alone = list.filter(function (x) { return x.date === t.date; }).length === 1 && !readMatches_(book).some(function (m) { return m.date === t.date; });
+  if (day.length === 1 && alone) return ref(day[0]);
+  return { hold: '過去の記録のどの試合か決められません(' + day.map(function (r) { return r['相手'] || '相手なし'; }).join('、') + ')' };
+}
+
+function talkList_(book, text) {
+  return talkMatches_(talkMessages_(text)).slice(0, 200).map(function (t) { var s = talkState_(book, t); t.state = s.state; t.id = s.id; return t; });
+}
+
+// 古い順に limit 試合ずつ登録する。確かでない試合は登録せず、理由を hold に入れて返す
+function apiTalk_(text, limit) {
+  var book = book_(), made = [], added = 0, rest = 0;
+  var list = talkList_(book, text);
+  list.slice().reverse().forEach(function (t) {
+    if (t.state === 'same') return;
+    var c = talkCheck_(book, t, list);
+    if (c.hold) { t.hold = c.hold; t.old = null; return; }
+    if (made.length + added >= (limit || 0)) { rest++; return; }
+    var v = apiCreate_(t.text, t.date, t.state === 'more' ? { replace: t.id } : { old: c.old });
+    if (t.state === 'more') added++; else made.push(v.match.id);
+    t.state = 'same'; t.id = v.match.id;
+  });
+  return { list: list, made: made, added: added, rest: rest };
+}
+
+// 自動で登録した試合を取り消す。過去の記録は残る
+function apiTalkUndo_(ids) {
+  var book = book_();
+  (ids || []).forEach(function (id) {
+    ['lineups', 'goals', 'readings', 'records', 'matches'].forEach(function (k) { if (SHEETS_[k]) dropRows_(book, k, id); });
+    if (!book.getSheetByName(SHEETS_.old.name)) return;
+    rows_(book, 'old').filter(function (r) { return r['試合ID'] === id; }).forEach(function (r) { setCell_(sheet_(book, 'old'), r, '試合ID', ''); });
+  });
 }

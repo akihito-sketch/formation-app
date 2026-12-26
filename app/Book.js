@@ -22,7 +22,9 @@ LocalSheet_.prototype = {
   },
   deleteRow: function (n) {
     this.v.splice(n - 1, 1);
-    this.book.ops.push(['del', this.name, n, 1]);
+    var last = this.book.ops[this.book.ops.length - 1];
+    if (last && last[0] === 'del' && last[1] === this.name && last[2] === n + 1) { last[2] = n; last[3]++; }   // 続いた行は、まとめて消す
+    else this.book.ops.push(['del', this.name, n, 1]);
   },
   getRange: function (r, c) {
     var sheet = this;
