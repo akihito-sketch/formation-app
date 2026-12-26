@@ -146,6 +146,11 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <h2 class="edit">試合を登録</h2>
     <label class="shot edit">保存したトーク履歴のファイルを選ぶ<input id="talkFile" type="file" accept=".txt,text/plain"></label>
     <p class="edit" id="talkHow">スマホは、LINEの「トーク履歴を送信」で送り先に「試合記録」を選ぶと、ファイルを選ばずに届きます。パソコンは、LINEの「トークを保存」で保存したファイルを選びます。</p>
+    <details id="noteBox" class="edit"><summary>LINEの通知を自動で受け取る</summary>
+      <label for="noteGroup">LINEのグループ名(通知に出るとおりに)</label><input id="noteGroup" maxlength="80">
+      <button id="noteFile" class="go">MacroDroidの設定ファイルを作る</button>
+      <p id="noteHow">このグループの通知だけを、スプシに送ります。読めなかった連絡は、スマホの通知でお知らせします。ファイルには送るための鍵が入っているので、ほかの人に渡さないでください。</p>
+    </details>
     <div class="row edit"><button id="newText" aria-expanded="false">文章から取り込む</button><button id="oldAdd">手入力で登録</button></div>
     <div id="newBox" class="edit" hidden>
       <p id="newFor"></p>
@@ -323,6 +328,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 <script src="app/Roster.js"></script>
 <script src="app/Scan.js"></script>
 <script src="app/Talk.js"></script>
+<script src="app/Macro.js"></script>
 <script src="app/Api.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -361,7 +367,8 @@ function take(r) {
   document.body.classList.toggle('view', role !== 'edit');
   snap.whole = r.whole !== false;
   // LINEの履歴は端末に残さない。見出しの行だけを置く
-  const talks = SHEETS_.talks.name, slim = { ...snap, whole: false, sheets: { ...sheets, ...(sheets[talks] && { [talks]: sheets[talks].slice(0, 1) }) } };
+  const slim = { ...snap, whole: false, sheets: { ...sheets } };
+  for (const n of [SHEETS_.talks.name, SHEETS_.notes.name]) if (sheets[n]) slim.sheets[n] = sheets[n].slice(0, 1);
   try { localStorage.setItem(LS.cache, JSON.stringify(slim)); } catch (e) { localStorage.removeItem(LS.cache); }
 }
 // 手元の写しの上で操作し、変更があれば窓口に送る。先に変えた人がいれば、最新の写しでやり直す
@@ -616,6 +623,30 @@ $('talkDrop').onclick = () => {
   if (busy || !confirm('この履歴を消しますか？ 登録した試合は残ります')) return;
   work('消しています…', async () => { await call('apiTalkDrop', talkId); endTalk(); await redraw(); return '履歴を消しました'; });
 };
+// スマホが送ってきた通知を、試合にする。開いている間も、裏で最新を確かめるたびに行う
+async function takeNotes() {
+  const rows = snap.sheets[SHEETS_.notes.name];
+  if (role !== 'edit' || !rows || rows.length < 2) return '';
+  let made = 0, added = 0, bad = 0;
+  for (const t of (await call('apiTalkNotes')).talks) for (;;) {
+    const r = await call('apiTalk', t.id, 8, t.dates);
+    made += r.made.length; added += r.added;
+    if (r.rest && r.made.length + r.added) continue;
+    bad += r.list.filter(x => x.state !== 'same' && x.hold && !x.skip).length;
+    break;
+  }
+  return [made && made + '試合を取り込みました', added && added + '試合に続きを足しました', bad && bad + '試合は確かめが必要です。下の「LINEの取り込み履歴」から開いてください'].filter(Boolean).join('。');
+}
+$('noteBox').ontoggle = () => { if ($('noteBox').open && !$('noteGroup').value && (all.talks || []).length) $('noteGroup').value = all.talks[0].name; };
+$('noteFile').onclick = () => work('作成中…', async () => {
+  const group = $('noteGroup').value.trim();
+  if (!group) throw new Error('グループ名を入れてください');
+  let key;
+  try { key = (await post({ fn: 'noteKey' })).key; } catch (e) { throw /知らない操作/.test(e.message) ? new Error('窓口(GAS)が古いので、先に新しいコードへの貼り直しが必要です') : e; }
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([macroFile_(DATA_URL, key, group)], { type: 'application/octet-stream' }));
+  a.download = 'shiai-line.macro'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return '「shiai-line.macro」をダウンロードに保存しました。MacroDroidの「エクスポート/インポート」で開いてください';
+});
 async function importTalk() {
   let added = 0; talkMade = [];
   try {
@@ -917,7 +948,9 @@ async function loadList() {
   await post({ fn: 'load' });
   if (role === 'edit') await call('apiInit');
   if (snap.seed) await call('apiSeed', snap.seed);
+  const got = await takeNotes();
   await redraw();
+  return got;
 }
 // 前回の内容を見せたまま、裏で最新を確かめる。その間も操作できる
 async function refresh() {
@@ -925,6 +958,8 @@ async function refresh() {
   try {
     await post({ fn: 'load' });
     if (role === 'edit') while (await call('apiInit'));   // 新しい版で増えた列を足す
+    const got = await takeNotes();
+    if (got && !busy) say('LINEの通知から: ' + got);
     if (snap.rev === before) return;
     if (busy || saving || picked || chosen.size || document.querySelector('dialog[open]')) { focusStale = true; return; }
     await redraw();
@@ -1549,7 +1584,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/26 13:35';   // npm run stamp が入れる
+const VERSION = '12/26 14:31';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

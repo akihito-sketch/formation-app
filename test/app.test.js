@@ -771,3 +771,51 @@ test('LINEの履歴を複数残し、直して登録し直す・外す・消す�
   assert.deepEqual(sum(), [['グループ2', 1, 0, 0]]);
   assert.equal(g.call('apiLoad').matches.length, 2);
 });
+
+test('スマホの通知を受け取り、試合にする。切れていたら知らせて、貼り直すまで登録しない', () => {
+  const g = app(), t = g.login('owner@example.com'), key = g.post(t, { fn: 'noteKey' }).key;
+  assert.match(g.post(g.login('viewer@example.com'), { fn: 'noteKey' }).error, /見るだけ/);
+  const send = (text, k = key, big = '{not_text_big}') => g.gas.doPost({ postData: { contents: ['NOTE', '@@key', k, '@@title', 'グループ1', '@@text', text, '@@big', big, '@@lines', '{not_text_lines}', '@@end'].join('\n') } }).text;
+  // 鍵が違えば断り、鍵だけでは読めない
+  assert.match(send('得点58', key + 'x'), /作り直して/);
+  assert.equal(g.post(key, { fn: 'load' }).code, 'login');
+  assert.match(send('{notification}'), /試しの送信/);
+  // 試合以外は残さない
+  const count = () => g.sheets['LINE通知'].v.filter(r => r.some(Boolean)).length - 1;
+  for (const x of ['おつかれさまでした!', 'パスコード: 691148', '部費は24,000円です。\n期限は2月24日です。振込先は別に案内します。よろしくお願いいたします', 'https://example.com/12']) assert.equal(send('連絡者 : ' + x), 'OK');
+  assert.equal(count(), 0);
+  const eleven = '42.48.80.37.58.18.96.33.34.43.39';
+  assert.equal(send('連絡者 : TRM vs A高校\n' + eleven), 'OK');
+  assert.equal(send('連絡者 : TRM vs A高校\n' + eleven), 'OK');   // 出し直しは増えない
+  assert.equal(count(), 1);
+  const go = () => { const r = g.call('apiTalkNotes'); return r.talks.map(x => g.call('apiTalk', x.id, 8, x.dates)); };
+  const a = go()[0];
+  assert.deepEqual([a.made.length, a.list[0].opponent], [1, 'A高校']);
+  assert.equal(go().length, 0);   // 新しい通知がなければ、何も変えない
+  assert.equal(send('連絡者 : 得点 58'), 'OK');
+  const b = go()[0];
+  assert.deepEqual([b.added, g.call('apiOpen', a.made[0]).goals.length, g.call('apiLoad').matches.length], [1, 1, 1]);
+  // 切れた連絡
+  assert.match(send('連絡者 : in 27\nout 4…'), /途中で切れ/);
+  const c = go()[0].list[0];
+  assert.match(c.hold, /途中で切れ/);
+  const id = g.call('apiLoad').talks[0].id;
+  assert.throws(() => g.call('apiTalkMake', id, c.date, c.key, c.text), /貼ってから/);
+  const v = g.call('apiTalkMake', id, c.date, c.key, c.text.replace(/out 4…\n.*/, 'out 48'));
+  assert.deepEqual([v.match.id, v.subs.length, v.goals.length], [a.made[0], 1, 1]);
+  // 直したあとの連絡も続く。直した文は残る
+  assert.equal(send('連絡者 : 得点 43'), 'OK');
+  go();
+  const o = g.call('apiOpen', a.made[0]);
+  assert.deepEqual([o.goals.length, o.subs.length], [2, 1]);
+  // 長い文が big に入っていればそちらを使う。人数が足りなければ知らせる
+  assert.equal(send('連絡者 : TRM vs B高校…', key, '連絡者 : TRM vs B高校\n' + eleven), 'OK');
+  assert.match(send('連絡者 : 42.48.80.37.58.18.96.33'), /8人/);
+});
+
+test('MacroDroidの設定ファイルを作る', () => {
+  const o = JSON.parse(load().macroFile_('https://example.com/exec', 'KEY', '見本 グループ')), m = o.macro;
+  assert.equal(m.m_triggerList[0].m_textContent, '見本 グループ');
+  assert.match(m.m_actionList[0].requestConfig.contentBodyText, /^NOTE\n@@key\nKEY\n/);
+  assert.deepEqual(m.m_actionList.map(a => a.m_classType), ['HttpRequestAction', 'IfConditionAction', 'ElseAction', 'NotificationAction', 'EndIfAction']);
+});

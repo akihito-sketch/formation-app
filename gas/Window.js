@@ -7,7 +7,7 @@
 
 var RETURN_ = 'https://akihito-sketch.github.io/formation-app/';
 var DAYS_ = 90;
-var HIDDEN_ = ['個人記録', '出場履歴', '設定'];   // 閲覧者には渡さないシート
+var HIDDEN_ = ['個人記録', '出場履歴', '設定', 'LINE履歴', 'LINE通知'];   // 閲覧者には渡さないシート
 var SEED_ = null;   // 最初に1回だけ入れる記録。公開リポジトリには書かない
 
 function doGet() {
@@ -28,6 +28,7 @@ function doGet() {
 
 function doPost(e) {
   var out;
+  if (/^NOTE\n/.test(e.postData.contents)) return ContentService.createTextOutput(note_(e.postData.contents));
   try {
     var req = JSON.parse(e.postData.contents);
     var email = req.fn === 'enter' ? '' : verify_(req.t);
@@ -40,6 +41,7 @@ function doPost(e) {
       else if (!role) out = { ok: false, code: 'login', error: email + ' には共有されていません。スプシの「共有」にこのアドレスを追加してもらってください' };
       else if (req.fn === 'load') out = read_(book, role);
       else if (req.fn === 'save') out = save_(book, role, req);
+      else if (req.fn === 'noteKey') out = noteKey_(role);
       else if (req.fn === 'setWord') out = setWord_(role, email, req.word);
       else throw new Error('知らない操作です');
     }
@@ -119,6 +121,72 @@ function enter_(word) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---- LINEの通知: スマホの MacroDroid が、決めたグループの通知だけを送ってくる ----
+// この鍵では「LINE通知」シートに足すことだけができ、読むことはできない
+function noteKey_(role) {
+  if (role !== 'edit') throw new Error('見るだけの人は設定できません');
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('NOTE_ID')) props.setProperty('NOTE_ID', Utilities.getUuid());
+  return { ok: true, key: sign_('note:' + props.getProperty('NOTE_ID'), 9999999999999) };
+}
+
+// 返事が OK でなければ、スマホがその文を知らせる。文面は改行も「"」もそのまま届くので、JSONにはしない
+function note_(body) {
+  try {
+    var id = PropertiesService.getScriptProperties().getProperty('NOTE_ID');
+    var part = {}, name = '';
+    body.slice(0, 20000).replace(/\r\n?/g, '\n').split('\n').slice(1).forEach(function (l) {
+      var m = l.match(/^@@(key|title|text|big|lines|end)$/);
+      if (m) { name = m[1]; part[name] = []; } else if (name) part[name].push(l);
+    });
+    var get = function (k) { var t = (part[k] || []).join('\n').trim(); return /^[{\[]not[a-z_]*[}\]]$/.test(t) ? '' : t; };
+    if (!id || verify_(get('key')) !== 'note:' + id) return '設定が古くなっています。アプリで設定ファイルを作り直してください';
+    var text = get('text'), big = get('big'), title = get('title');
+    if (!text && !big) text = get('lines').split('\n').pop();
+    if (big.length > text.length && (!text || cut_(text) || big.indexOf(text.slice(0, 15)) >= 0)) text = big;
+    if (!text) return '試しの送信が届きました。設定は大丈夫です';
+    var flat = text.normalize('NFKC');
+    var run = /(^|\D)\d{1,2}([\s.,、。・]+\d{1,2}){2,}(?!\d)/.test(flat);
+    var game = run || /(^|[^a-z])vs|🆚|得点|ゴール|失点|前半|後半|本目|試合終了|スタメン|(^|[^a-z])(in|out)[^a-z]*\d|(イン|アウト)\s*\d/i.test(flat);
+    if (/https?:/.test(flat) || flat.length > 600 || (!game && !(flat.length <= 30 && /(^|\D)\d{1,2}(\D|$)/.test(flat)))) return 'OK';   // 試合以外の連絡は残さない
+    var cut = cut_(flat), few = few_(flat);
+    var now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+    var lock = LockService.getScriptLock();
+    lock.waitLock(25000);
+    try {
+      var book = book_(), sheet = book.getSheetByName('LINE通知');
+      if (!sheet) { sheet = book.insertSheet('LINE通知'); sheet.getRange(1, 1, 1, 4).setValues([['受信日時', 'グループ', '文面', '状態']]); }
+      var had = sheet.getDataRange().getDisplayValues(), at = Date.parse(now.replace(' ', 'T') + 'Z');
+      if (had.length > 3000) return '通知がたまりすぎています。アプリを開いてください';
+      // 同じ通知が出し直されただけなら、足さない
+      if (had.slice(-10).some(function (r) { return r[1] === title && r[2] === text && at - Date.parse(r[0].replace(' ', 'T') + 'Z') < 60000; })) return 'OK';
+      var row = had.length + 1;
+      if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 100);
+      var range = sheet.getRange(row, 1, 1, 4);
+      range.setNumberFormat('@');
+      range.setValues([[now, title.slice(0, 200), text, cut ? '途中' : '']].map(function (r) { return r.map(function (c) { return /^[=+]/.test(c) ? "'" + c : c; }); }));
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
+    if (cut) return '連絡が途中で切れています。LINEの文をアプリに貼ってください';
+    return few ? 'メンバーが' + few + '人しか読めませんでした。LINEの文を確かめてください' : 'OK';
+  } catch (err) {
+    return '保存できませんでした。LINEの文をアプリに貼ってください(' + err.message + ')';
+  }
+}
+
+function cut_(t) { return /(…|\.{3,})\s*$/.test(t); }
+// 背番号が並ぶ行を数え、7人以上11人未満ならその人数を返す
+function few_(t) {
+  var n = 0, all = 0;
+  t.split('\n').forEach(function (l) {
+    var p = l.replace(/\d{1,2}:\d{2}/g, ' ').replace(/^\D+/, '').split(/[\s.,、。・]+/).filter(String), k = p.filter(function (x) { return /^\d{1,2}\D{0,3}$/.test(x); }).length;
+    if (k * 2 > p.length && k > 1) { n += k; all += p.length; }
+  });
+  return n >= 7 && all < 11 ? all : 0;
 }
 
 // ---- スプシ ----
