@@ -1,7 +1,7 @@
 // 画面のファイルを端末に置き、起動のたびに取り直さない。窓口(GAS)との通信は別サイトなので、ここでは扱わない。
 // C は中身から作る版の印。ファイルを変えたら npm run stamp で付け直す(忘れるとテストが止まる)。
-const V = '12/26 13:32';   // 見出しに出す版。index.html の VERSION と同じ
-const C = 'formation-5914ac89ca';
+const V = '12/26 13:35';   // 見出しに出す版。index.html の VERSION と同じ
+const C = 'formation-7ce434c63a';
 const FILES = ['./', './manifest.json', ...['Store', 'Book', 'Parser', 'Placement', 'Names', 'Years', 'Focus', 'History', 'Roster', 'Scan', 'Talk', 'Api'].map(f => `./app/${f}.js`)];
 self.addEventListener('install', e => {
   self.skipWaiting();
@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method === 'POST' && e.request.url === new URL('./share', registration.scope).href) {
     e.respondWith(e.request.formData().then(async d => {
       const f = d.get('talk'), text = f && f.text ? await f.text() : d.get('text') || '';
-      await (await caches.open('share-inbox')).put('./shared', new Response(text));
+      await (await caches.open('share-inbox')).put('./shared', new Response(text, { headers: { 'x-name': encodeURIComponent(f && f.name || '') } }));
       return Response.redirect('./', 303);
     }));
     return;

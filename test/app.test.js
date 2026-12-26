@@ -651,6 +651,8 @@ test('部のロゴは「設定」にあるときだけ、画像の形のもの�
   assert.equal(g.call('apiLoad').logo, '');
 });
 
+// 届いた履歴をシートに入れてから、登録する
+const talk_ = (g, text, limit, name) => g.call('apiTalk', g.call('apiTalkAdd', text, name), limit);
 test('LINEのトーク履歴から、試合の連絡だけを取り出す', () => {
   const g = app(), log = EXAMPLE.split('\n').reduce((a, l) => { const m = l.match(/^(\d{1,2}:\d{2}) (\S+) (.*)$/); if (m) a.push([m[1], m[2], m[3]]); else a[a.length - 1][2] += '\n' + l; return a; }, []);
   const talk = [['07:10', '保護者', '集合は 8:30 です。1.水筒 2.タオル'], ...log.slice(0, 1), ['11:50', '保護者', '頑張れ'], ...log.slice(1)];
@@ -659,37 +661,38 @@ test('LINEのトーク履歴から、試合の連絡だけを取り出す', () =
   const pc = '2026.12.25 金曜日\n' + talk.map(x => x.join(' ')).join('\n');
   const want = app().call('apiCreate', EXAMPLE, '2026-12-25');
   for (const text of [phone(talk), ampm, pc]) {
-    const list = g.call('apiTalk', text).list;
+    const list = talk_(g, text).list;
     assert.equal(list.length, 1);
     assert.doesNotMatch(list[0].text, /頑張れ|水筒/);
     const v = app().call('apiCreate', list[0].text, list[0].date);
     assert.deepEqual(plain([v.stages, v.goals, v.subs, v.match.date]), plain([want.stages, want.goals, want.subs, '2026-12-25']));
   }
-  assert.deepEqual(plain(g.call('apiTalk', 'こんにちは').list), []);
+  assert.throws(() => talk_(g, 'こんにちは'), /見つかりません/);
 
   // 公式戦の番号で登録した試合の続きは、前に選んだ答えをそのまま使う
-  const o = app(), off = o.call('apiTalk', phone(talk.slice(0, 2))).list[0], need = o.call('apiCreate', off.text, off.date, { official: true }).need;
+  const o = app(), off = talk_(o, phone(talk.slice(0, 2))).list[0], need = o.call('apiCreate', off.text, off.date, { official: true }).need;
   const map = {}; need.forEach(n => { map[n.key] = n.token === '43' ? '27' : n.token; });
   const ov = o.call('apiCreate', off.text, off.date, { official: true, map });
-  const on = o.call('apiTalk', phone(talk.slice(0, 4))).list[0];
+  const on = talk_(o, phone(talk.slice(0, 4))).list[0];
   assert.equal(on.state, 'more');
   const ou = o.call('apiCreate', on.text, on.date, { replace: on.id });
   assert.deepEqual(plain(ou.stages.first), plain(ov.stages.first));
 
+  const k = app();
   // 途中で送り、配置を直してから、続きを送る
-  const half = g.call('apiTalk', phone(talk.slice(0, 5))).list[0];
+  const half = talk_(k, phone(talk.slice(0, 5))).list[0];
   assert.equal(half.state, 'new');
-  const a = g.call('apiCreate', half.text, half.date), s = a.stages.first, at = id => ({ slotId: id, number: s.find(x => x.slotId === id).number });
-  g.call('apiSwap', a.match.id, 'first', at('LWG'), at('RWG'), null);
-  const more = g.call('apiTalk', phone(talk)).list[0];
+  const a = k.call('apiCreate', half.text, half.date), s = a.stages.first, at = id => ({ slotId: id, number: s.find(x => x.slotId === id).number });
+  k.call('apiSwap', a.match.id, 'first', at('LWG'), at('RWG'), null);
+  const more = talk_(k, phone(talk)).list[0];
   assert.deepEqual([more.state, more.id], ['more', a.match.id]);
-  const b = g.call('apiCreate', more.text, more.date, { replace: more.id });
+  const b = k.call('apiCreate', more.text, more.date, { replace: more.id });
   assert.equal(b.match.id, a.match.id);
   assert.equal(b.goals.length, want.goals.length);
   assert.equal(b.stages.first.find(x => x.slotId === 'LWG').number, at('RWG').number);
-  assert.equal(g.call('apiLoad').matches.length, 1);
-  assert.equal(g.call('apiTalk', phone(talk)).list[0].state, 'same');
-  assert.throws(() => g.call('apiCreate', more.text + '\n終わり', more.date, { replace: 'なし' }), /見つかりません/);
+  assert.equal(k.call('apiLoad').matches.length, 1);
+  assert.equal(talk_(k, phone(talk)).list[0].state, 'same');
+  assert.throws(() => k.call('apiCreate', more.text + '\n終わり', more.date, { replace: 'なし' }), /見つかりません/);
 });
 
 test('トーク履歴の試合を自動で登録し、確かでないものは残し、まとめて取り消せる', () => {
@@ -697,12 +700,12 @@ test('トーク履歴の試合を自動で登録し、確かでないものは�
   const eleven = '42.48.80.37.58.18.96.33.34.43.39';
   const text = line(['09:00\t連絡者\t"TRM vs A高校\n' + eleven + '"', '11:00\t連絡者\t"TRM vs B高校\n1.2.3.4.5.6.7.8.9.10.11"', '13:00\t連絡者\t"TRM vs C高校\n42.48.80.37.58.18.96"']);
   const g = app();
-  const r = g.call('apiTalk', text, 8), by = n => r.list.find(x => x.opponent.startsWith(n));
+  const r = talk_(g, text, 8), by = n => r.list.find(x => x.opponent.startsWith(n));
   assert.equal(r.made.length, 1);
   assert.equal(by('A').state, 'same');
   assert.ok(by('B').hold && by('C').hold);
   assert.deepEqual(plain(by('C').names.map(n => [n.label, n.list.length, n.list[0].number])), [['前半', 7, '42']]);
-  assert.equal(g.call('apiTalk', text, 8).made.length, 0);   // 2回送っても増えない
+  assert.equal(talk_(g, text, 8).made.length, 0);   // 2回送っても増えない
   const before = g.call('apiLoad').matches.length;
   g.call('apiTalkUndo', r.made);
   assert.equal(g.call('apiLoad').matches.length, before - 1);
@@ -721,7 +724,7 @@ test('注目選手が出ていない試合に、過去の記録を結びつけ�
   const link = n => {
     const g = app(); g.call('apiSetFocus', n);
     g.call('apiImportHistory', '学年,日付,相手\n2,2026-12-20,TRM');
-    g.call('apiTalk', talk, 8);
+    talk_(g, talk, 8);
     const v = g.sheets['出場履歴'].v; return v[1][v[0].indexOf('試合ID')] || '';
   };
   assert.ok(link('58'));
@@ -738,4 +741,33 @@ test('読み取り方が変わったら、登録済みの試合を1回だけ読�
   assert.equal(g.sheets['配置'].v.length, JSON.parse(before).length);
   assert.equal(g.call('apiOpen', v.match.id).match.id, v.match.id);
   assert.equal(g.call('apiInit'), false);
+});
+
+test('LINEの履歴を複数残し、直して登録し直す・外す・消すができる', () => {
+  const g = app(), eleven = '42.48.80.37.58.18.96.33.34.43.39';
+  const log = (name, d, l) => '[LINE] ' + name + 'のトーク履歴\n保存日時：x\n\n' + d + '\n' + l.join('\n');
+  const one = log('グループ1', '2026/12/20(日)', ['09:00\t連絡者\t"TRM vs A高校\n' + eleven + '"', '13:00\t連絡者\t"TRM vs C高校\n42.48.80.37.58.18.96"']);
+  const a = talk_(g, one, 8), id = g.call('apiTalkAdd', one);
+  g.call('apiTalkAdd', 'x\n2026/12/21(月)\n09:00\t連絡者\t"TRM vs D高校\n' + eleven + '"', '[LINE] グループ2のトーク.txt');
+  const sum = () => plain(g.call('apiLoad').talks.map(t => [t.name, t.total, t.done, t.skip])).sort();
+  assert.deepEqual(sum(), [['グループ1', 2, 1, 0], ['グループ2', 1, 0, 0]]);
+  // 7人しかない試合を直して登録する
+  const c = a.list.find(t => t.opponent === 'C高校');
+  assert.ok(c.hold);
+  const v = g.call('apiTalkMake', id, c.date, c.key, c.text + '.33.34.43.39');
+  assert.equal(v.match.opponent, 'C高校');
+  assert.deepEqual(sum()[0], ['グループ1', 2, 2, 0]);
+  // 登録済みを直しても、試合は増えない
+  const w = g.call('apiTalkMake', id, c.date, c.key, c.text.replace('C高校', 'E高校') + '.33.34.43.39\n13:20 連絡者 得点58');
+  assert.deepEqual([w.match.id, w.goals.length, g.call('apiLoad').matches.length], [v.match.id, 1, 2]);
+  // もう一度届いても、直した文は残る
+  assert.match(talk_(g, one, 8).list.find(t => t.key === c.key).text, /E高校/);
+  // 取り消すと、自動では入らない。戻せば入る
+  g.call('apiTalkUndo', [v.match.id]);
+  assert.equal(talk_(g, one, 8).made.length, 0);
+  g.call('apiTalkSkip', id, c.date, c.key, false);
+  assert.equal(talk_(g, one, 8).made.length, 1);
+  g.call('apiTalkDrop', id);
+  assert.deepEqual(sum(), [['グループ2', 1, 0, 0]]);
+  assert.equal(g.call('apiLoad').matches.length, 2);
 });

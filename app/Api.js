@@ -2,14 +2,14 @@
 
 // 値は「編集者だけの操作か」
 var API_ = {
-  apiLoad: false, apiTalk: true, apiTalkUndo: true, apiOpen: false,
+  apiLoad: false, apiTalk: true, apiTalkUndo: true, apiTalkAdd: true, apiTalkMake: true, apiTalkSkip: true, apiTalkDrop: true, apiOpen: false,
   apiInit: true, apiCreate: true, apiSwap: true, apiSwaps: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
   apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true, apiRename: true, apiKit: true, apiSetGroups: true
 };
 
 function apiTable_() {
   return {
-    apiLoad: apiLoad_, apiTalk: apiTalk_, apiTalkUndo: apiTalkUndo_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_, apiSwaps: apiSwaps_,
+    apiLoad: apiLoad_, apiTalk: apiTalk_, apiTalkUndo: apiTalkUndo_, apiTalkAdd: apiTalkAdd_, apiTalkMake: apiTalkMake_, apiTalkSkip: apiTalkSkip_, apiTalkDrop: apiTalkDrop_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_, apiSwaps: apiSwaps_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
     apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_,
     apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_, apiRename: apiRename_, apiKit: apiKit_, apiSetGroups: apiSetGroups_
@@ -98,6 +98,7 @@ function load_(book, role) {
     groups: readGroups_(book),
     history: readHistory_(book),
     slots: readSlots_(book),
+    talks: role === 'edit' ? readTalks_(book) : [],
     matches: readMatches_(book).map(function (m) {
       return { id: m.id, date: m.date, title: m.title, opponent: m.opponent };
     }).reverse()
