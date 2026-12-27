@@ -26,7 +26,7 @@ function readOld_(book, person, matches) {
   return rows_(book, 'old').filter(function (r) { return r['選手ID'] === person.id; }).map(function (r) {
     var p = historyPlace_(r['出場時間帯']);
     return {
-      id: '履歴' + r._row, old: true, link: r['試合ID'] || '', number: '', grade: String(gradeOf_(r['学年']) || ''), date: r['日付'], title: r['相手'], opponent: '',
+      id: '履歴' + r._row, old: true, link: r['試合ID'] || '', number: '', grade: String(gradeOf_(r['学年']) || ''), date: r['日付'], title: r['相手'], opponent: '', category: category_(r['試合カテゴリ']),
       slots: r['ポジション'] ? { old: r['ポジション'] } : {}, status: p.status, played: p.played, started: p.started, full: p.full,
       time: r['出場時間帯'], note: r['記録'], events: [], minutes: null, estimated: false,
       goals: historyCount_(r['記録'], /ゴール|go+a?l/i), assists: String(historyCount_(r['記録'], /アシスト/) || ''),
@@ -44,6 +44,7 @@ function readOld_(book, person, matches) {
     if (!m) return true;
     if (!m.played) ['played', 'started', 'full', 'status'].forEach(function (k) { m[k] = h[k]; });   // 履歴にあるのは出た試合
     m.team = m.team || h.team;
+    m.category = h.category || m.category;
     m.goals = Math.max(m.goals, h.goals);
     m.assists = m.assists || h.assists;
     return false;
@@ -57,7 +58,17 @@ function linkOld_(book, ref, matchId) {
   setCell_(sheet_(book, 'old'), findOld_(book, ref), '試合ID', matchId);
 }
 
-var OLD_FIELDS_ = ['日付', '相手', '出場時間帯', 'ポジション', '記録', 'チーム'];
+var OLD_FIELDS_ = ['日付', '試合カテゴリ', '相手', '出場時間帯', 'ポジション', '記録', 'チーム'];
+
+// 表記のゆれをそろえる。loose は、LINEの試合名から読み取るとき(分からなければ空)
+var CATEGORIES_ = [[/ファイナル/, 'リーガSファイナル', /リーガ/], [/リーガ/, 'リーガS'], [/ユースリーグ/, 'ユースリーグ'], [/プレミア/, 'プレミアリーグ'], [/御殿場/, '御殿場Cup'],
+  [/O\.?R\.?S/i, 'O.R.S CUP'], [/本栖湖/, '本栖湖F'], [/選手権/, '選手権'], [/インターハイ/, 'インターハイ'], [/新人戦/, '新人戦'], [/皇后杯/, '皇后杯'],
+  [/東海|(U-?)?18.*(リーグ|L\b)/i, '東海U18リーグ'], [/TRM|トレマ|練習試合|トレーニングマッチ/i, 'TRM']];
+function category_(text, loose) {
+  var t = String(text || '').normalize('NFKC').trim();
+  var hit = CATEGORIES_.filter(function (c) { return c[0].test(t) && (!c[2] || c[2].test(t)); })[0];
+  return hit ? hit[1] : loose ? '' : t;
+}
 
 // トップ=ブルー、セカンド=イエロー、サード=ホワイト
 function team_(text) {
@@ -94,11 +105,17 @@ function historyRows_(text) {
     });
     return out;
   }
+  // 「試合カテゴリ」の列がある表か。見出しを選ばずにコピーしたときは、TRMの行の右に相手が続くかで見分ける
+  var kind = rows.some(function (r) { return r.indexOf('試合カテゴリ') >= 0; }) || rows.some(function (r) {
+    var i = r.findIndex(function (c) { return /^TRM$/i.test(c.normalize('NFKC')); });
+    return i >= 0 && r[i + 1] && !/本目|前半|後半|フル|途中|不明|出場|本半/.test(r[i + 1]);
+  });
   rows.forEach(function (r) {
     var n = r.map(function (c) { return c.normalize('NFKC'); });
     var y = n.findIndex(function (c, i) { return /^20\d\d$/.test(c) && /^\d{1,2}$/.test(n[i + 1] || '') && /^\d{1,2}$/.test(n[i + 2] || ''); });
     if (y < 0) { if (!/年/.test(n.join(''))) out.skipped++; return; }   // 見出しの行は数えない
-    out.list.push({ '日付': isoDate_(n[y], n[y + 1], n[y + 2]), '相手': r[y + 3] || '', '出場時間帯': r[y + 4] || '', 'ポジション': r[y + 5] || '', '記録': r[y + 6] || '' });
+    var k = kind ? y + 4 : y + 3;
+    out.list.push({ '日付': isoDate_(n[y], n[y + 1], n[y + 2]), '試合カテゴリ': kind ? r[y + 3] || '' : '', '相手': r[k] || '', '出場時間帯': r[k + 1] || '', 'ポジション': r[k + 2] || '', '記録': r[k + 3] || '' });
   });
   return out;
 }

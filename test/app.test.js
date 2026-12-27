@@ -819,3 +819,23 @@ test('MacroDroidの設定ファイルを作る', () => {
   assert.match(m.m_actionList[0].requestConfig.contentBodyText, /^NOTE\n@@key\nKEY\n/);
   assert.deepEqual(m.m_actionList.map(a => a.m_classType), ['HttpRequestAction', 'IfConditionAction', 'ElseAction', 'NotificationAction', 'EndIfAction']);
 });
+
+test('試合カテゴリを読み、表記をそろえ、列のない表もこれまでどおり読む', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  const line = (...c) => c.join('\t'), top = line('No', '年', '月', '日', '試合カテゴリ', '相手', '出場時間帯', 'ポジション', 'ゴール、シュート');
+  const rows = [line('1', '2026', '12', '12', 'リーガＳ　', 'A大学', 'フル出場', '', 'ゴール'), line('2', '2026', '12', '19', 'TRM', 'B高校', '2本目')];
+  g.call('apiImportHistory', [top, ...rows].join('\n'));
+  assert.deepEqual(g.call('apiImportHistory', rows.join('\n')).same, 2);   // 見出しなしでも同じに読む
+  const ms = g.call('apiLoad').focus.matches;
+  assert.deepEqual(ms.map(m => [m.category, m.title, m.time, m.goals]), [['TRM', 'B高校', '2本目', 0], ['リーガS', 'A大学', 'フル出場', 1]]);
+  g.call('apiSaveOld', ms[0], { 日付: ms[0].date, 試合カテゴリ: '御殿場Cup', 相手: 'B高校', 出場時間帯: '2本目' });
+  assert.equal(g.call('apiLoad').focus.matches[0].category, '御殿場Cup');
+  // 図のある試合とつながれば、カテゴリも引き継ぐ
+  g.call('apiSaveOld', null, { 日付: '2026-12-25', 試合カテゴリ: '御殿場Cup', 相手: '〇〇高校' });
+  g.call('apiCreate', EXAMPLE, '2026-12-25');
+  const m = g.call('apiLoad').focus.matches.filter(x => x.date === '2026-12-25');
+  assert.deepEqual([m.length, m[0].category], [1, '御殿場Cup']);
+  const c = load().category_;
+  assert.deepEqual(['U-18東海リーグ', 'リーガSファイナル', '練習試合', '準決勝'].map(t => c(t, true)), ['東海U18リーグ', 'リーガSファイナル', 'TRM', '']);
+});

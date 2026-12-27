@@ -167,6 +167,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="edit"><h2>LINEの取り込み履歴</h2><div id="talks"></div></div>
     <h2>試合一覧</h2>
     <select id="fFilter" class="edit" aria-label="試合を絞り込む"></select>
+    <select id="fKind" class="edit" aria-label="試合カテゴリで絞り込む"></select>
     <div id="fList"></div>
     <details class="edit"><summary>注目する選手を変える</summary><label>選手<select id="fPick"></select></label></details>
   </div>
@@ -296,7 +297,8 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <h2 id="oldTitle"></h2>
     <button type="button" id="oldText2">文章から取り込む(図を作る)</button>
     <label>日付<input name="日付" type="date" required></label>
-    <label>相手(大会名なども。空欄でもよい)<input name="相手" maxlength="200"></label>
+    <label>試合カテゴリ<input name="試合カテゴリ" maxlength="50" list="kinds"></label><datalist id="kinds"><option>TRM<option>リーガS<option>ユースリーグ<option>東海U18リーグ<option>御殿場Cup</datalist>
+    <label>相手(空欄でもよい)<input name="相手" maxlength="200"></label>
     <label>出場時間帯(例: フル出場、前半、3本目)<input name="出場時間帯" maxlength="200" list="times"></label><datalist id="times"><option>フル出場<option>後半途中交代<option>途中出場<option>前半<option>後半<option>1本目<option>2本目<option>3本目<option>4本目</datalist>
     <label>ポジション<input name="ポジション" maxlength="200"></label>
     <label>記録(例: ゴール、アシスト)<input name="記録" maxlength="200"></label>
@@ -1147,7 +1149,7 @@ function roleText(m) {
   return [...at, ...m.events.map(e => (e.time + ' ' + e.type).trim())].join(' / ');
 }
 const minText = m => m.minutes === null ? '不明' : (m.estimated ? '約' : '') + m.minutes + '分' + (m.parts ? '(前半' + m.parts[0] + '分・後半' + m.parts[1] + '分)' : '');
-const nameText = m => [m.title || (m.old && '(相手未記入)'), m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
+const nameText = m => m.old && m.category ? m.category + (m.title ? '  vs ' + m.title : '  (相手未記入)') : [m.title || (m.old && '(相手未記入)'), m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
 const vsText = m => [m.date, nameText(m)].filter(Boolean).join('  ');
 const dayOf = m => {
   const [y, mo, d] = m.date.split('-'), e = el('span', '', 'day');
@@ -1160,7 +1162,7 @@ const FILTERS = [
   ['得点した試合', m => m.goals], ...['ブルー', 'イエロー', 'ホワイト'].map(t => [t + 'のときの試合', m => m.team === t])
 ];
 const TEAM_COLOR = { ブルー: '#7ec8ee', イエロー: '#ffe600', ホワイト: '#fff' };
-$('fFilter').onchange = $('fGrade').onchange = () => drawFocus();
+$('fFilter').onchange = $('fKind').onchange = $('fGrade').onchange = () => drawFocus();
 
 function drawFocus() {
   let f = all.focus;
@@ -1227,7 +1229,12 @@ function drawFocus() {
   const chosenFilter = $('fFilter').value || '1';   // はじめは、出ている試合だけ
   $('fFilter').replaceChildren(...options(FILTERS.map(([t, test], i) => [String(i), t, f.matches.filter(test).length]).filter(([i, t, n]) => n || i === chosenFilter || !/のとき/.test(t)).map(([i, t, n]) => [i, t + '(' + n + ')'])));
   $('fFilter').value = chosenFilter;
-  const shown = f.matches.filter(FILTERS[chosenFilter][1]);
+  const pick = f.matches.filter(FILTERS[chosenFilter][1]), kinds = {}, kindWas = $('fKind').value;
+  pick.forEach(m => { const k = m.category || 'カテゴリなし'; kinds[k] = (kinds[k] || 0) + 1; });
+  $('fKind').replaceChildren(...options([['', 'すべての試合カテゴリ'], ...Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, k + '(' + n + ')'])]));
+  $('fKind').value = kinds[kindWas] ? kindWas : '';
+  $('fKind').hidden = Object.keys(kinds).length < 2;
+  const kind = $('fKind').value, shown = pick.filter(m => !kind || (m.category || 'カテゴリなし') === kind);
   $('fList').replaceChildren(...shown.map(m => {
     const c = el('div', '', 'fm' + (m.played ? '' : ' off'));
     c.append(dayOf(m), el('span', m.status, 'st'), el('b', nameText(m) || m.id, 'vs'));
@@ -1255,7 +1262,7 @@ function drawFocus() {
     row.append(v, w); c.append(row);
     return c;
   }));
-  if (FILTERS[chosenFilter][0] === 'すべての試合' && ['*', all.focus.grade].includes($('fGrade').value)) $('fList').append(...others.map(plain));
+  if (FILTERS[chosenFilter][0] === 'すべての試合' && !kind && ['*', all.focus.grade].includes($('fGrade').value)) $('fList').append(...others.map(plain));
   if (f.matches.length && !shown.length) $('fList').append(el('p', 'あてはまる試合はありません'));
   if (!f.matches.length) $('fList').append(el('p', 'まだ試合がありません。「文章から取り込む」か「手入力で登録」で足せます'));
 }
@@ -1300,7 +1307,7 @@ function openOld(m) {
   const f = $('oldForm').elements;
   $('oldTitle').textContent = m ? '追加記述' : '試合を追加';
   $('oldDelete').hidden = $('oldText2').hidden = !m;
-  f['日付'].value = m ? m.date : $('date').value; f['相手'].value = m ? m.title : ''; f['出場時間帯'].value = m ? m.time : '';
+  f['日付'].value = m ? m.date : $('date').value; f['試合カテゴリ'].value = m ? m.category : ''; f['相手'].value = m ? m.title : ''; f['出場時間帯'].value = m ? m.time : '';
   f['ポジション'].value = m ? m.slots.old || '' : ''; f['記録'].value = m ? m.note : ''; f['チーム'].value = m ? m.team : '';
   $('oldErr').textContent = '';
   $('old').showModal();
@@ -1584,7 +1591,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/26 14:31';   // npm run stamp が入れる
+const VERSION = '12/27 11:24';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

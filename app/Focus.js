@@ -105,7 +105,7 @@ function focus_(book, past) {
       var r = records.filter(mine)[0] || {};
       var a = appearance_(parseMessage_(m.readable), slots, number, Number(r['ハーフの長さ']) || 0);
       return {
-        id: m.id, number: number, grade: String(gradeOf_(personIn(m).grade) || ''), date: m.date, title: m.title, opponent: m.opponent,
+        id: m.id, number: number, grade: String(gradeOf_(personIn(m).grade) || ''), date: m.date, title: m.title, opponent: m.opponent, category: category_(m.title + ' ' + m.opponent, true),
         slots: slots, status: a.status, played: a.played, started: !!slots.first, full: a.status === 'フル出場', events: a.events,
         minutes: r['出場時間'] ? Number(r['出場時間']) : a.minutes, estimated: !r['出場時間'], parts: r['出場時間'] ? null : a.parts,
         goals: goals.filter(mine).length,
