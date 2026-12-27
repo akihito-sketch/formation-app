@@ -839,3 +839,25 @@ test('試合カテゴリを読み、表記をそろえ、列のない表もこ�
   const c = load().category_;
   assert.deepEqual(['U-18東海リーグ', 'リーガSファイナル', '練習試合', '準決勝'].map(t => c(t, true)), ['東海U18リーグ', 'リーガSファイナル', 'TRM', '']);
 });
+
+test('同じ日に同じ相手と2試合あっても、カテゴリで見分けて取り違えない', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  const line = (...c) => c.join('\t'), top = line('No', '年', '月', '日', '試合カテゴリ', '相手', '出場時間帯');
+  const a = line('1', '2026', '12', '23', '御殿場Cup TRM', 'A高校', '途中出場'), b = line('2', '2026', '12', '23', '御殿場Cup', 'A高校', '後半途中交代');
+  assert.equal(g.call('apiImportHistory', [top, a, b].join('\n')).added, 2);
+  assert.deepEqual(g.call('apiImportHistory', [top, b, a].join('\n')), { added: 0, updated: 0, same: 2, skipped: 0 });
+  const get = () => g.call('apiLoad').focus.matches.map(m => [m.category, m.title, m.time]).sort();
+  assert.deepEqual(get(), [['御殿場Cup TRM', 'A高校', '途中出場'], ['御殿場Cup', 'A高校', '後半途中交代']]);
+  const m = g.call('apiLoad').focus.matches.find(x => x.category === '御殿場Cup TRM');
+  g.call('apiSaveOld', m, { 日付: m.date, 試合カテゴリ: m.category, 相手: m.title, 出場時間帯: '後半' });
+  assert.deepEqual(get(), [['御殿場Cup TRM', 'A高校', '後半'], ['御殿場Cup', 'A高校', '後半途中交代']]);
+});
+
+test('大会名が文面の別の行にあっても、試合カテゴリが付く', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  g.call('apiCreate', EXAMPLE.replace('11:47 連絡者 3位決定戦　vs', '11:47 連絡者 御殿場cup\n2日目\nvs'), '2026-12-24');
+  g.call('apiCreate', EXAMPLE, '2026-12-25');
+  assert.deepEqual(g.call('apiLoad').focus.matches.map(m => m.category), ['', '御殿場Cup']);
+});

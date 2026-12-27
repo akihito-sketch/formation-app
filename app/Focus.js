@@ -7,6 +7,13 @@ function focusPerson_(people) {
   return people.filter(function (p) { return id ? p.id === id : number && p.number === number; })[0] || null;
 }
 
+// 文面のうち、最初のメンバーより前。大会名だけ別の行に書かれていることがある
+function headText_(text) {
+  var lines = String(text || '').normalize('NFKC').split('\n');
+  var i = lines.findIndex(function (l) { return (l.replace(/^\d{1,2}:\d{2}/, '').match(/\d+/g) || []).length >= 4; });
+  return lines.slice(0, Math.max(0, i)).join('\n');
+}
+
 function minutesBetween_(a, b) {
   var m = function (t) { var x = String(t).split(':'); return Number(x[0]) * 60 + Number(x[1]); };
   return a && b ? Math.max(0, m(b) - m(a)) : null;
@@ -105,7 +112,7 @@ function focus_(book, past) {
       var r = records.filter(mine)[0] || {};
       var a = appearance_(parseMessage_(m.readable), slots, number, Number(r['ハーフの長さ']) || 0);
       return {
-        id: m.id, number: number, grade: String(gradeOf_(personIn(m).grade) || ''), date: m.date, title: m.title, opponent: m.opponent, category: category_(m.title + ' ' + m.opponent, true),
+        id: m.id, number: number, grade: String(gradeOf_(personIn(m).grade) || ''), date: m.date, title: m.title, opponent: m.opponent, category: category_(m.title + ' ' + m.opponent, true) || category_(headText_(m.readable), true),
         slots: slots, status: a.status, played: a.played, started: !!slots.first, full: a.status === 'フル出場', events: a.events,
         minutes: r['出場時間'] ? Number(r['出場時間']) : a.minutes, estimated: !r['出場時間'], parts: r['出場時間'] ? null : a.parts,
         goals: goals.filter(mine).length,

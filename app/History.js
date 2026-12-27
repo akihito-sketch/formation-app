@@ -67,7 +67,8 @@ var CATEGORIES_ = [[/ファイナル/, 'リーガSファイナル', /リーガ/]
 function category_(text, loose) {
   var t = String(text || '').normalize('NFKC').trim();
   var hit = CATEGORIES_.filter(function (c) { return c[0].test(t) && (!c[2] || c[2].test(t)); })[0];
-  return hit ? hit[1] : loose ? '' : t;
+  if (!hit) return loose ? '' : t;
+  return hit[1] + (/cup$/i.test(hit[1]) && /TRM/i.test(t) ? ' TRM' : '');   // 大会の合間の練習試合は、大会と分ける
 }
 
 // トップ=ブルー、セカンド=イエロー、サード=ホワイト
@@ -156,9 +157,15 @@ function apiImportHistory_(text) {
       result[changed.length ? 'updated' : 'same']++;
     };
     var free = function (list, date) { return list.filter(function (x) { return x['日付'] === date && !x.used && !x.done; }); };
-    read.list.forEach(function (v) {
-      var r = free(have, v['日付']).filter(function (x) { return nameKey_(x['相手']) === nameKey_(v['相手']); })[0];
-      if (r) pair(v, r);
+    // 同じ日に同じ相手と2試合あるときは、カテゴリも同じ行を先に選ぶ
+    [true, false].forEach(function (strict) {
+      read.list.forEach(function (v) {
+        if (v.done) return;
+        var r = free(have, v['日付']).filter(function (x) {
+          return nameKey_(x['相手']) === nameKey_(v['相手']) && (!strict || category_(x['試合カテゴリ']) === category_(v['試合カテゴリ']));
+        })[0];
+        if (r) pair(v, r);
+      });
     });
     read.list.forEach(function (v) {
       if (v.done) return;
