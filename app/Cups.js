@@ -107,7 +107,21 @@ function apiCupSave_(id, v, nos) {
     var p = parseMessage_(m.text), all = numbers_(p, true).concat(p.goals.map(function (g) { return g.number; }));
     if (all.some(function (n) { return before[n] !== after[n]; })) apiCreate_(m.text, m.date, { replace: m.id, cup: id });
   });
+  cupTalks_(book);
   return { id: id, all: load_(book, 'edit') };
+}
+
+// 大会の期間中に届いて、まだ登録していない連絡を登録する。大会を後から足したときも、何も押さずに入るように
+function cupTalks_(book) {
+  var cups = readCups_(book), by = {};
+  if (!cups.length) return;
+  talkRows_(book).forEach(function (r) {
+    var d = r['日付'], on = cups.some(function (c) { return c.from <= d && d <= c.to; });
+    if (!on || r['試合ID'] || r['状態'] === '除外') return;
+    var hit = cupFor_(book, d, r['文面']);
+    if (hit && hit.map) (by[r['履歴ID']] = by[r['履歴ID']] || {})[d] = true;
+  });
+  Object.keys(by).forEach(function (id) { apiTalk_(id, 8, Object.keys(by[id])); });
 }
 
 function dropCupNos_(book, id) {

@@ -22,6 +22,7 @@ var READ_VERSION_ = '3';
 function apiInit_() {
   var book = book_();
   ensureSheets_(book);
+  cupTalks_(book);
   var done = (setting_('READ') || '').split('|');   // 版|済んだ試合ID,…
   if (done[0] === READ_VERSION_ && done[1] === '*') return false;
   var ids = done[0] === READ_VERSION_ && done[1] ? done[1].split(',') : [], n = 0, rest = false;

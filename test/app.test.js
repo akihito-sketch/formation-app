@@ -1038,8 +1038,9 @@ test('LINEの連絡も、期間中は大会の番号で自動登録し、注目�
   const id = g.call('apiTalkAdd', log, 'a.txt');
   assert.match(g.call('apiTalk', id, 8).list[0].hold, /公式戦の番号/);
   g.call('apiCupSave', '', { name: '冬の大会', from: '2026-12-27', to: '2027-01-10' }, cupNos());
-  const r = g.call('apiTalk', id, 8, null, true);
-  assert.equal(r.made.length, 1);
+  assert.equal(g.call('apiLoad').matches.length, 1);   // 保留だった連絡が、大会を足しただけで入る
+  const r = g.call('apiTalk', id, 8);
+  assert.deepEqual([r.made.length, r.list[0].state], [0, 'same']);
   assert.equal(r.list[0].cup, '冬の大会');
   const f = g.call('apiLoad').focus.matches[0];
   assert.deepEqual([f.played, f.goals], [true, 1]);
