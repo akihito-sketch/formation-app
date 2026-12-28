@@ -58,6 +58,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .seg .g3,#plist h3.g3,.p span.g3,.ink .g3,#bench .g3,.g3 .nm { color:#1746c7 !important; } .seg .g2,#plist h3.g2,.p span.g2,.ink .g2,#bench .g2,.g2 .nm { color:#bd1515 !important; } .seg .g1,#plist h3.g1,.p span.g1,.ink .g1,#bench .g1,.g1 .nm { color:#08702f !important; }
 .key.lim { border:1px solid #b99ab9; } .ink { display:flex; gap:12px; font-size:13px; font-weight:700; } #boardBox .ink { padding:10px 16px 0; } #boardBox .ink span { background:#fff; border-radius:5px; padding:0 8px; }
 .shot { position:relative; display:grid; place-items:center; min-height:48px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; } .shot input { position:absolute; inset:0; opacity:0; cursor:pointer; } .shot:focus-within { outline:3px solid #2b7de9; }
+#scanFoot { flex-wrap:wrap; } #scanAll { flex:1 0 100%; } #msg { white-space:pre-line; overflow-wrap:anywhere; }
 #scanCut canvas { display:block; max-width:100%; height:40px; object-fit:contain; margin-top:6px; border:1px solid var(--line,#ddd); border-radius:6px; } #gWhen { margin-bottom:8px; }
 #scanNote { font-size:14px; white-space:pre-line; } #scanList section { margin-top:14px; } #scanList h3 { margin:0 0 6px; font-size:14px; } .ask { margin:8px 0; padding:8px; border-radius:10px; background:#fff3df; } .ask canvas { display:block; max-width:100%; height:38px; object-fit:contain; background:#fff; border-radius:6px; } #scanFoot { position:sticky; bottom:-16px; margin:12px -16px -16px; padding:12px 16px; background:#fff; border-top:1px solid var(--line); }
 #oldBox { margin-top:8px; }
@@ -235,7 +236,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   <div id="groups" hidden>
     <div class="bar"><span><span class="edit">選手をタップして選び、下のカテゴリを押すと移ります(複数可)</span></span><button class="fresh">最新にする</button></div>
     <h2 class="edit">写真から取り込む</h2>
-    <div class="row edit"><label class="shot">カメラで撮る<input id="shotCam" type="file" accept="image/*" capture="environment"></label><label class="shot">画像を選ぶ<input id="shotPick" type="file" accept="image/*"></label></div>
+    <div class="row edit"><label class="shot">カメラで撮る<input id="shotCam" type="file" accept="image/*" capture="environment"></label><label class="shot">画像を選ぶ(複数可)<input id="shotPick" type="file" accept="image/*" multiple></label></div>
     <h2 class="edit">カテゴリ</h2>
     <select id="gWhen" aria-label="いつのカテゴリを見るか" hidden></select>
     <div id="board"></div>
@@ -275,12 +276,12 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="row"><button type="button" id="whoCancel">やめる</button><button class="go" id="whoSave" type="submit">この選手で作成</button></div>
   </form></dialog>
   <dialog id="scan"><form method="dialog" id="scanForm">
-    <h2>写真のカテゴリ分けを確認</h2>
+    <h2 id="scanTitle"></h2>
     <label>表の日付<input type="date" id="scanDate" required></label><div id="scanCut"></div>
     <p id="scanNote"></p>
     <div id="scanList"></div>
     <p id="scanErr" role="alert"></p>
-    <div class="row" id="scanFoot"><button type="button" id="scanCancel">やめる</button><button class="go" id="scanSave" type="submit">反映する</button></div>
+    <div class="row" id="scanFoot"><button type="button" id="scanCancel">やめる</button><button class="go" id="scanSave" type="submit">反映する</button><button type="button" id="scanAll" hidden></button></div>
   </form></dialog>
   <dialog id="wordSet"><form method="dialog" id="wordSetForm">
     <h2>合言葉を決める・変える</h2>
@@ -1527,7 +1528,7 @@ async function readPhoto(file) {
     const cells = [];
     let group = '';
     for (const q of col) {
-      say('写真を読み取り中… ' + Math.round(++done / total * 100) + '%');
+      say((readAt || '写真') + 'を読み取り中… ' + Math.round(++done / total * 100) + '%');
       const c = await readCell(q);
       if (!c) continue;
       const head = cells.length < 2 && scanGroup_(c.text, all.groups);
@@ -1538,20 +1539,50 @@ async function readPhoto(file) {
   out.when = await readDate(sheet, cols, w);
   return out;
 }
+// 何枚でも選べる。先に全部を読み取り、日付の古い順に1枚ずつ確かめて保存する
+let readAt = '';
 async function scanPhoto(input) {
-  const file = input.files[0];
+  const files = [...input.files], read = [], bad = [];
   input.value = '';
-  if (!file) return;
+  if (!files.length) return;
   await work('写真を読み取り中…', async () => {
     await post({ fn: 'load' });
     await redraw();
-    const cols = await readPhoto(file);
-    askScan(cols, cols.when.date);
+    for (const [i, file] of files.entries()) {
+      readAt = files.length > 1 ? `${files.length}枚中${i + 1}枚目` : '';
+      try { read.push(await readPhoto(file)); } catch (e) {
+        if (files.length === 1) throw e;
+        bad.push(file.name + ': ' + e.message);
+      }
+    }
   });
+  if (!read.length && !bad.length) return;
+  read.sort((a, b) => (a.when.date || '9') < (b.when.date || '9') ? -1 : 1);
+  let saved = 0, skipped = 0, auto = false, end = '';
+  for (const [i, cols] of read.entries()) {
+    try { end = await askScan(cols, cols.when.date, { at: i + 1, of: read.length, auto }); } catch (e) {
+      if (files.length === 1) return say(e.message, true);
+      bad.push((cols.when.date || '日付なし') + 'の画像: ' + e.message);
+      continue;
+    }
+    if (end === 'stop') { skipped += read.length - i; break; }
+    if (end === 'skip') { skipped++; continue; }
+    saved++;
+    if (end === 'last') { skipped += read.length - i - 1; break; }
+    if (end === 'all') auto = true;
+  }
+  $('scan').onclose = null;
+  if ($('scan').open) $('scan').close();
+  if (files.length === 1) return say(saved ? dayText($('scanDate').value) + 'のカテゴリを保存しました' : '');
+  say([`${saved}枚のカテゴリを保存しました`, skipped && `保存していない画像 ${skipped}枚`, bad.length && `読めなかった画像 ${bad.length}枚\n` + bad.join('\n')].filter(Boolean).join('\n'), !!bad.length);
 }
 $('shotCam').onchange = $('shotPick').onchange = e => scanPhoto(e.target);
 
-function askScan(cols, date, keep) {
+// 1枚分の確認を出し、どう終わったかを返す: save=保存した、all=保存して残りもまとめて、skip=とばす、stop=閉じた、last=保存して閉じた
+function askScan(cols, date, turn) {
+  return new Promise((done, fail) => { try { showScan(cols, date, turn, done); } catch (e) { fail(e); } });
+}
+function showScan(cols, date, turn, done, keep) {
   const yearAt = d => d ? yearOf_(d) : all.year, year = yearAt(date), people = rosterAt(date);
   const flatCells = cols.flatMap(c => c.cells), hit = scanMatch_(flatCells, people);
   $('scanDate').value = date; $('scanCut').replaceChildren(...(cols.when.cut ? [cols.when.cut] : []));
@@ -1614,7 +1645,7 @@ function askScan(cols, date, keep) {
   const count = () => {
     const n = blocks.reduce((k, b) => k + b.result().length, 0), c = blocks.reduce((k, b) => k + b.changed(), 0);
     $('scanSave').textContent = !date ? '日付を入れてください' : n + '人を保存' + (c ? '(変更' + c + '人)' : '(変更なし)');
-    $('scanSave').disabled = !n || !date;
+    $('scanSave').disabled = $('scanAll').disabled = !n || !date;
   };
   // 日付だけを直したときは、選んであった列と選手を残す
   if (keep && keep.year === year) {
@@ -1627,22 +1658,34 @@ function askScan(cols, date, keep) {
   const asked = pickers.length, missing = people.length - found.size, newer = date ? all.history.find(h => h.date > date) : null;
   $('scanNote').textContent = (!date ? '日付を読み取れませんでした。表の日付を選んでください。\n' : '日付が合っているか確かめてください。\n' + (date > today_() ? '先の日付です。\n' : '') + (year < all.year ? (people.length ? `${year}年度の記録として残します。今のカテゴリは変わりません。\n` : `${year}年度の名簿がないので、保存できません。\n`) : newer ? 'これより新しい記録がある選手は、その日の記録だけを残し、今のカテゴリは変えません。\n' : '')) + `${flatCells.length}人分を見つけ、${found.size}人を読み取りました。` + (asked ? `\n読み取れなかった${asked}人は、下で選べます。` : '') + (missing ? `\n選ばれていない選手は、記録しません。` : '');
   $('scanErr').textContent = '';
-  $('scanForm').onsubmit = async e => {
-    e.preventDefault();
+  const more = turn.of - turn.at;
+  $('scanTitle').textContent = '写真のカテゴリ分けを確認' + (turn.of > 1 ? `(${turn.at}/${turn.of}枚目)` : '');
+  $('scanCancel').textContent = turn.of > 1 ? 'この画像はとばす' : 'やめる';
+  $('scanAll').hidden = !more;
+  $('scanAll').textContent = `残り${more}枚もまとめて保存`;
+  const save = async how => {
     if (busy) return;
-    busy = true; $('scanSave').disabled = true; $('scanErr').textContent = '保存中…';
+    busy = true; $('scanSave').disabled = $('scanAll').disabled = $('scanCancel').disabled = $('scanDate').disabled = true; $('scanErr').textContent = '保存中…';
+    let ok = false;
     try {
-      const d = await call('apiSetGroups', blocks.flatMap(b => b.result()), date);
-      setAll(d);
-      $('scan').close(); say(dayText(date) + 'のカテゴリを保存しました');
-    } catch (err) { $('scanErr').textContent = err.message; $('scanSave').disabled = false; }
-    finally { busy = false; }
+      setAll(await call('apiSetGroups', blocks.flatMap(b => b.result()), date));
+      ok = true; $('scanErr').textContent = '';
+    } catch (err) { $('scanErr').textContent = err.message; }
+    finally { busy = false; $('scanCancel').disabled = $('scanDate').disabled = false; count(); }
+    if (!$('scan').open) done(ok ? 'last' : 'stop'); else if (ok) done(how);   // 保存中に閉じられたら、そこで終える
   };
+  $('scanForm').onsubmit = e => { e.preventDefault(); save('save'); };
+  $('scanAll').onclick = () => save('all');
+  $('scanCancel').onclick = () => { if (!busy) done('skip'); };
+  $('scan').onclose = () => { if (!busy) done('stop'); };
   // 年度が変わると照らす名簿も変わるので、作り直す
-  $('scanDate').onchange = () => { if (!busy) askScan(cols, $('scanDate').value, { year, groups: blocks.map(b => b.box.querySelector('select').value), picks: pickers.map(s => s.value) }); };
+  $('scanDate').onchange = () => { if (!busy) showScan(cols, $('scanDate').value, { ...turn, auto: false }, done, { year, groups: blocks.map(b => b.box.querySelector('select').value), picks: pickers.map(s => s.value) }); };
   if (!$('scan').open) $('scan').showModal();
+  if (!keep) $('scan').scrollTop = 0;
+  // まとめて保存の途中でも、日付や列のカテゴリが分からない画像と、ほとんど読めない画像は、確かめてもらう
+  const plain = date && date <= today_() && flatCells.length && found.size >= flatCells.length * .8 && blocks.every(b => b.box.querySelector('select').value !== '*');
+  if (turn.auto && plain) save('save');
 }
-$('scanCancel').onclick = () => $('scan').close();
 
 function drawMove() {
   $('move').hidden = !chosen.size;
@@ -1680,7 +1723,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 13:04';   // npm run stamp が入れる
+const VERSION = '12/28 13:47';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
