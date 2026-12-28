@@ -24,14 +24,14 @@ function historyCount_(note, pattern) {
 function readOld_(book, person, matches) {
   if (!person || !person.id || !book.getSheetByName(SHEETS_.old.name)) return [];
   return rows_(book, 'old').filter(function (r) { return r['選手ID'] === person.id; }).map(function (r) {
-    var p = historyPlace_(r['出場時間帯']);
+    var p = historyPlace_(r['出場時間帯']), fixed = num_(r['出場時間']), std = minutesOf_(r['出場時間帯'], r['試合カテゴリ'] || category_(r['相手'], true));
     return {
       id: '履歴' + r._row, old: true, link: r['試合ID'] || '', number: '', grade: String(gradeOf_(r['学年']) || ''), date: r['日付'], title: r['相手'], opponent: '', category: category_(r['試合カテゴリ']),
       slots: r['ポジション'] ? { old: r['ポジション'] } : {}, status: p.status, played: p.played, started: p.started, full: p.full,
-      time: r['出場時間帯'], note: r['記録'], events: [], minutes: null, estimated: false,
+      time: r['出場時間帯'], note: r['記録'], events: [], minutes: fixed ? Number(fixed) : std, estimated: !fixed && std !== null, usual: !fixed && std !== null,
       goals: historyCount_(r['記録'], /ゴール|go+a?l/i), assists: String(historyCount_(r['記録'], /アシスト/) || ''),
       team: team_(r['チーム']) || (/昇格/.test(r['記録']) ? team_(r['記録']) : ''),
-      half: '', fixedMinutes: '', rating: '', good: '', next: ''
+      half: '', fixedMinutes: fixed, rating: '', good: '', next: ''
     };
   }).filter(function (h) {
     var m = matches.filter(function (m) {
@@ -44,6 +44,7 @@ function readOld_(book, person, matches) {
     if (!m) return true;
     if (!m.played) ['played', 'started', 'full', 'status'].forEach(function (k) { m[k] = h[k]; });   // 履歴にあるのは出た試合
     m.team = m.team || h.team;
+    if (h.minutes !== null) m.oldTime = { minutes: h.minutes, usual: h.usual, estimated: h.estimated };
     m.category = h.category || m.category;
     m.goals = Math.max(m.goals, h.goals);
     m.assists = m.assists || h.assists;
@@ -58,7 +59,7 @@ function linkOld_(book, ref, matchId) {
   setCell_(sheet_(book, 'old'), findOld_(book, ref), '試合ID', matchId);
 }
 
-var OLD_FIELDS_ = ['日付', '試合カテゴリ', '相手', '出場時間帯', 'ポジション', '記録', 'チーム'];
+var OLD_FIELDS_ = ['日付', '試合カテゴリ', '相手', '出場時間帯', 'ポジション', '記録', 'チーム', '出場時間'];
 
 // 表記のゆれをそろえる。loose は、LINEの試合名から読み取るとき(分からなければ空)
 var CATEGORIES_ = [[/ファイナル/, 'リーガSファイナル', /リーガ/], [/リーガ/, 'リーガS'], [/ユースリーグ/, 'ユースリーグ'], [/プレミア/, 'プレミアリーグ'], [/御殿場/, '御殿場Cup'],
@@ -185,6 +186,7 @@ function apiSaveOld_(ref, input) {
     var v = {};
     OLD_FIELDS_.forEach(function (h) { v[h] = String((input && input[h]) || '').trim().slice(0, 200); });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v['日付'])) throw new Error('日付を入れてください');
+    if (v['出場時間'] && !(Number(v['出場時間'] = num_(v['出場時間'])) > 0 && Number(v['出場時間']) <= 150)) throw new Error('出場時間は1から150の数字で入れてください');
     ensureSheets_(book);
     if (!ref) {
       var now = oldPerson_(book);

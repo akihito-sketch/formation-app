@@ -102,6 +102,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #moveTo { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; } #moveTo button { color:#2b1a22; }
 #moveText { font-size:14px; }
 dialog { border:0; border-radius:12px; width:min(94vw,460px); padding:16px; color:inherit; } dialog::backdrop { background:#0008; }
+#party { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border-radius:0; color:#fff; background:linear-gradient(160deg,#dc3f80,#7d0f3d 75%); overflow:hidden; } #confetti { position:absolute; inset:0; pointer-events:none; } #party[open] { display:grid; place-items:center; text-align:center; } #party > div { position:relative; padding:20px; } #partyMark { font-size:84px; line-height:1; margin:0; } #partyName { font-size:30px; font-weight:800; margin:14px 0 8px; } #party h2 { margin:0 0 28px; padding:10px 20px; border-radius:14px; color:#2b1a22; font-size:30px; line-height:1.4; } #party button { color:#2b1a22; background:#fff; font-weight:700; font-size:18px; padding:10px 26px; } #partyMute { margin-left:8px; }
 dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; min-height:44px; } .check input { width:22px; height:22px; }
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
@@ -224,7 +225,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="カテゴリで絞る"></select></div>
     <h2 id="yearNow"></h2>
     <select id="fYear" aria-label="名簿の年度"></select>
-    <label id="cupRow">番号<select id="fCup"></select></label>
+    <label id="cupRow">背番号<select id="fCup"></select></label>
     <button id="cupEdit" class="edit" hidden>大会を直す</button>
     <button id="yearMe" class="edit" hidden></button>
     <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add" class="edit">選手を追加</button></span></div>
@@ -341,6 +342,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label>試合カテゴリ<input name="試合カテゴリ" maxlength="50" list="kinds"></label><datalist id="kinds"><option>TRM<option>リーガS<option>ユースリーグ<option>東海U18リーグ<option>御殿場Cup</datalist>
     <label>相手(空欄でもよい)<input name="相手" maxlength="200"></label>
     <label>出場時間帯(例: フル出場、前半、3本目)<input name="出場時間帯" maxlength="200" list="times"></label><datalist id="times"><option>フル出場<option>後半途中交代<option>途中出場<option>前半<option>後半<option>1本目<option>2本目<option>3本目<option>4本目</datalist>
+    <label>出場時間(分) 空欄なら出場時間帯から計算<input name="出場時間" inputmode="numeric" maxlength="3"></label>
     <label>ポジション<input name="ポジション" maxlength="200"></label>
     <label>記録(例: ゴール、アシスト)<input name="記録" maxlength="200"></label>
     <label>この試合のときのチーム<select name="チーム"><option value="">書かない</option><option value="ブルー">ブルー(トップ)</option><option value="イエロー">イエロー(セカンド)</option><option value="ホワイト">ホワイト(サード)</option></select></label>
@@ -348,14 +350,19 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <button type="button" id="oldDelete">この試合を消す</button>
     <div class="row"><button type="button" id="oldCancel">やめる</button><button class="go" id="oldSave" type="submit">保存</button></div>
   </form></dialog>
+  <dialog id="party">
+    <canvas id="confetti" aria-hidden="true"></canvas>
+    <div><p id="partyMark" aria-hidden="true">🎉</p><p id="partyName"></p><h2 id="partyText"></h2>
+    <button type="button" id="partyClose">やったー！</button><button type="button" id="partyMute">音を止める</button></div>
+  </dialog>
   <dialog id="rec"><form method="dialog" id="recForm">
     <h2 id="recTitle"></h2>
     <label>評価<select name="評価"><option value="">未記入</option><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>
     <label>アシスト<input name="アシスト" inputmode="numeric" maxlength="2"></label>
     <label>良かったところ<textarea name="良かったところ" maxlength="500"></textarea></label>
     <label>次の課題<textarea name="次の課題" maxlength="500"></textarea></label>
-    <label>前半・後半それぞれの長さ(分) 空欄なら連絡の時刻から計算<input name="ハーフの長さ" inputmode="numeric" maxlength="2"></label>
-    <label>出場時間(分) 空欄なら連絡の時刻から計算。0なら出場なし<input name="出場時間" inputmode="numeric" maxlength="3"></label>
+    <label>前半・後半(○本目なら1本)の長さ(分) 空欄ならLINEの時刻、分からなければ標準の時間<input name="ハーフの長さ" inputmode="numeric" maxlength="2"></label>
+    <label>出場時間(分) 入れるとこの時間を使います。空欄なら自動で計算。0なら出場なし<input name="出場時間" inputmode="numeric" maxlength="3"></label>
     <p id="recErr" role="alert"></p>
     <div class="row"><button type="button" id="recCancel">やめる</button><button class="go" id="recSave" type="submit">保存</button></div>
   </form></dialog>
@@ -367,6 +374,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 <script src="app/Names.js"></script>
 <script src="app/Years.js"></script>
 <script src="app/Cups.js"></script>
+<script src="app/Minutes.js"></script>
 <script src="app/Focus.js"></script>
 <script src="app/History.js"></script>
 <script src="app/Roster.js"></script>
@@ -646,7 +654,7 @@ function talkCard(t) {
   for (const n of t.names) {
     const u = el('ul');
     u.append(...n.list.map(q => el('li', q.number + ' ' + (q.name || '選手名不明'), q.name ? '' : 'none')));
-    x.append(el('b', (t.cup ? t.cup + 'の番号' : 'いつもの背番号') + 'だと(' + n.label + n.list.length + '人)'), u);
+    x.append(el('b', (t.cup ? t.cup + 'の番号' : '名簿の背番号') + 'だと(' + n.label + n.list.length + '人)'), u);
   }
   x.append(run(t.id ? 'この内容で登録し直す' : 'この内容で試合情報作成', make));
   if (t.id) x.append(run('この試合の登録を取り消す', () => { if (!busy && confirm('この試合の試合情報を消しますか？ LINEの文は履歴に残ります')) act('apiTalkUndo', [t.id]); }));
@@ -685,15 +693,25 @@ async function takeNotes() {
 }
 // 通知係(android/)に、送り先・鍵・グループ名を渡すリンク。押した直後に開けるよう、鍵は欄を開いたときに取っておく
 let noteKey = '';
-function noteLink_(url, key, group, back) {
-  const q = Object.entries({ u: url, k: key, g: group }).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+function noteWho() {
+  const f = all.focus;
+  if (!f || !f.number || !f.name) return null;
+  const cups = all.cups.filter(c => c.nos.length && c.to >= today_()).map(c => {
+    const map = cupMap_(c, rosterOf(yearOf_(c.from)));
+    return [c.from, c.to].map(d => d.replace(/-/g, '')).concat(Object.keys(map).find(no => map[no] === f.number) || '', Object.keys(map).join('.')).join('_');
+  });
+  return { no: f.number, name: givenName(f.name), cups: cups.join('|') };
+}
+// who は出場を知らせる選手 {no, name, cups}。cups は「始まり_終わり_その選手の番号_大会の全番号」を | でつないだもの
+function noteLink_(url, key, group, back, who) {
+  const q = Object.entries({ u: url, k: key, g: group, ...(who ? { n: who.no, w: who.name, c: who.cups } : {}) }).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   return `intent://setup?${q}#Intent;scheme=shiailine;package=io.github.akihitosketch.shiailine;S.browser_fallback_url=${encodeURIComponent(back)};end`;
 }
 function drawNote(err) {
   const a = $('noteLink'), group = $('noteGroup').value.trim(), phone = /Android/.test(navigator.userAgent), ok = phone && noteKey && group.length > 1;
   a.textContent = !phone ? 'Androidのスマホで開いてください' : err || (!noteKey ? '準備中…' : group.length < 2 ? 'グループ名を入れてください' : 'つなぐ');
   a.setAttribute('aria-disabled', !ok);
-  if (ok) a.href = noteLink_(DATA_URL, noteKey, group, location.href.split('#')[0]); else a.removeAttribute('href');
+  if (ok) a.href = noteLink_(DATA_URL, noteKey, group, location.href.split('#')[0], noteWho()); else a.removeAttribute('href');
 }
 $('noteGroup').oninput = () => drawNote();
 $('noteBox').ontoggle = async () => {
@@ -954,7 +972,7 @@ const cupLabel = c => c.name + '(' + [c.from, c.to].map(d => Number(d.slice(5, 7
 function drawCupPick() {
   const m = data.match, on = all.cups.filter(c => c.id === m.cup || (c.from <= m.date && m.date <= c.to));
   $('cupPickRow').hidden = !on.length;
-  $('cupPick').replaceChildren(...options([['-', 'いつもの番号'], ...on.map(c => [c.id, cupLabel(c)])]));
+  $('cupPick').replaceChildren(...options([['-', '名簿の背番号'], ...on.map(c => [c.id, cupLabel(c)])]));
   $('cupPick').value = m.cup || '-';
 }
 $('cupPick').onchange = () => {
@@ -1072,7 +1090,7 @@ function setAll(d) {
   $('fGroup').value = f && [...$('fGroup').options].some(o => o.value === f) ? f : '*';
   for (const id of ['official', 'talkOfficial']) {
     const was = $(id).value;
-    $(id).replaceChildren(...options([['', '自動で見分ける'], ['-', 'いつもの番号'], ...all.cups.map(c => [c.id, cupLabel(c)]), ['?', 'ほかの公式戦(選手を1人ずつ選ぶ)']]));
+    $(id).replaceChildren(...options([['', '自動で見分ける'], ['-', '名簿の背番号'], ...all.cups.map(c => [c.id, cupLabel(c)]), ['?', 'ほかの公式戦(選手を1人ずつ選ぶ)']]));
     $(id).value = [...$(id).options].some(o => o.value === was) ? was : '';
   }
   drawYear();
@@ -1157,7 +1175,7 @@ const cupNow = () => all.cups.find(c => c.id === $('fCup').value);
 const rosterOf = year => all.past[year] || all.players;
 function drawCups(pick) {
   const year = Number($('fYear').value || all.year), was = pick || $('fCup').value, list = all.cups.filter(c => yearOf_(c.from) === year);
-  $('fCup').replaceChildren(...options([['', 'いつもの番号'], ...list.map(c => [c.id, cupLabel(c)]), ...(role === 'edit' ? [['+', '＋ 大会を追加']] : [])]));
+  $('fCup').replaceChildren(...options([['', '背番号'], ...list.map(c => [c.id, cupLabel(c)]), ...(role === 'edit' ? [['+', '＋ 大会を追加']] : [])]));
   $('fCup').value = list.some(c => c.id === was) ? was : '';
   $('cupRow').hidden = !list.length && role !== 'edit';
 }
@@ -1185,7 +1203,7 @@ function openCup(c, number) {
   $('cupList').replaceChildren(...cupPeople.map(p => {
     const l = el('label', '', 'g' + gradeOf(p)), i = el('input');
     i.inputMode = 'numeric'; i.maxLength = 3; i.value = map[p.number] || ''; i.dataset.no = p.number;
-    l.append(i, el('span', p.name, 'nm'), el('small', 'いつも ' + p.number));
+    l.append(i, el('span', p.name, 'nm'), el('small', '背番号 ' + p.number));
     return l;
   }));
   $('cup').showModal();
@@ -1253,7 +1271,7 @@ function drawPlayers() {
     nm.append(el('small', [p.grade && ' ' + p.grade + '年', p.basic && ' ' + p.basic].filter(Boolean).join('')));
     const group = el('span', groupOf(p) || '未分類', 'chip');
     group.style.background = (all.groups.find(x => x.name === p.group) || { color: '#fff' }).color;
-    b.append(shirt(noIn(p), p.line === 'GK'), lineTag(p), nm, cup ? el('span', 'いつも ' + (p.number || 'なし'), 'chip') : group);
+    b.append(shirt(noIn(p), p.line === 'GK'), lineTag(p), nm, cup ? el('span', '背番号 ' + (p.number || 'なし'), 'chip') : group);
     if (cup) { b.disabled = role !== 'edit' || !p.number; b.onclick = () => openCup(cup, p.number); if (!noIn(p)) b.classList.add('off'); }
     else if (year) { b.disabled = true; if (!p.group) group.remove(); } else b.onclick = () => openEdit(p);
     const k = cup && !noIn(p) ? 'x' : gradeOf(p);
@@ -1320,7 +1338,7 @@ function roleText(m) {
   const at = Object.keys(STAGES).filter(k => m.slots[k] && !(/^g\da$/.test(k) && m.slots[k.slice(0, 2)] === m.slots[k])).map(k => STAGES[k] + ' ' + m.slots[k]);
   return [...at, ...m.events.map(e => (e.time + ' ' + e.type).trim())].join(' / ');
 }
-const minText = m => m.minutes === null ? '不明' : (m.estimated ? '約' : '') + m.minutes + '分' + (m.parts ? '(' + m.parts.map((n, i) => (m.partNames || ['前半', '後半'])[i] + n + '分').join('・') + ')' : '');
+const minText = m => m.minutes === null ? '不明' : (m.estimated ? '約' : '') + m.minutes + '分' + (m.parts ? '(' + m.parts.map((n, i) => (m.partNames || ['前半', '後半'])[i] + n + '分').join('・') + ')' : '') + (m.usual ? ' ※標準の時間' : '');
 const nameText = m => m.old && m.category ? m.category + (m.title ? '  vs ' + m.title : '  (相手未記入)') : [m.title || (m.old && '(相手未記入)'), m.opponent && 'vs ' + m.opponent].filter(Boolean).join('  ');
 const vsText = m => [m.date, nameText(m)].filter(Boolean).join('  ');
 const dayOf = m => {
@@ -1399,7 +1417,7 @@ function drawFocus() {
   });
   const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8));
   const promoted = spans.filter(s => s.team === 'ブルー' || s.team === 'イエロー').map(s => `${s.team}の期間: ${s.from.slice(0, 4)}年${md(s.from)}～${md(s.to)}(${s.n}試合)`);
-  $('fPos').textContent = [timed.length && timed.length < on.length && '出場時間は、時間が分かる' + timed.length + '試合の分です', list.length && 'ポジション: ' + list.join('、'), ...promoted].filter(Boolean).join('\n');
+  $('fPos').textContent = [timed.length && timed.length < on.length && '出場時間は、時間が分かる' + timed.length + '試合の分です(ほかの試合は「追加記述」から時間を入れられます)', list.length && 'ポジション: ' + list.join('、'), ...promoted].filter(Boolean).join('\n');
 
   const chosenFilter = $('fFilter').value || '1';   // はじめは、出ている試合だけ
   const inYear = ['*', all.focus.grade].includes($('fGrade').value) ? 1 : 0, extra = $('infoYes').checked ? others.length * inYear : 0;
@@ -1485,6 +1503,7 @@ function openOld(m) {
   $('oldDelete').hidden = $('oldText2').hidden = !m;
   f['日付'].value = m ? m.date : $('date').value; f['試合カテゴリ'].value = m ? m.category : ''; f['相手'].value = m ? m.title : ''; f['出場時間帯'].value = m ? m.time : '';
   f['ポジション'].value = m ? m.slots.old || '' : ''; f['記録'].value = m ? m.note : ''; f['チーム'].value = m ? m.team : '';
+  f['出場時間'].value = m ? m.fixedMinutes : '';
   $('oldErr').textContent = '';
   $('old').showModal();
 }
@@ -1592,7 +1611,7 @@ function drawGroups() {
     b.onclick = () => work('保存中…', async () => {
       if (day) {
         const list = people.filter(p => chosen.has(p.row)).map(p => ({ ref: ref(p), group: g.name, limited: p.limited }));
-        setAll(await call('apiSetGroups', list, day));
+        await setGroups(list, day);
         return dayText(day) + 'の表で、' + list.length + '人を「' + g.name + '」に直しました';
       }
       const refs = all.players.filter(p => chosen.has(p.row)).map(ref);
@@ -1603,6 +1622,41 @@ function drawGroups() {
   }));
   drawMove();
 }
+// 表の内容を保存し、注目選手のカテゴリが上がっていたら祝う。古い日付の表では今のカテゴリが変わらないので、出ない
+async function setGroups(list, date) {
+  const rank = () => { const p = all.focus && all.players.find(x => x.number && x.number === all.focus.number); return p && team_(p.group) ? all.groups.findIndex(g => g.name === p.group) : -1; };
+  const was = rank();
+  setAll(await call('apiSetGroups', list, date));
+  const now = rank();
+  if (was > now && now >= 0) await party(team_(all.groups[now].name), all.groups[now].color);
+}
+const CHEER = '';   // お祝いの歓声
+const givenName = name => nameParts({ name })[1] || name;
+function party(team, color) {
+  const box = $('party'), cv = $('confetti'), c = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('partyName').textContent = givenName(all.focus.name) + 'さん';
+  $('partyText').replaceChildren(team + '昇格', el('br'), 'おめでとう！');
+  $('partyText').style.background = color;
+  const sound = CHEER && new Audio(CHEER);
+  $('partyMute').hidden = !sound;
+  $('partyMute').onclick = () => { sound.pause(); $('partyMute').hidden = true; };
+  box.showModal();
+  if (sound) { sound.onended = () => { $('partyMute').hidden = true; }; sound.play().catch(() => { $('partyMute').hidden = true; }); }
+  cv.width = innerWidth; cv.height = innerHeight;
+  const bits = Array.from({ length: 160 }, (_, i) => ({ x: Math.random() * cv.width, y: -Math.random() * cv.height, v: 2 + Math.random() * 3, w: 6 + Math.random() * 7, a: Math.random() * 6, s: Math.random() * .2 - .1, c: ['#ffd400', '#e6257c', '#1f8fff', '#24c26a', '#fff', color][i % 6] }));
+  const end = Date.now() + 9000;
+  (function fall() {
+    c.clearRect(0, 0, cv.width, cv.height);
+    if (!box.open || Date.now() > end) return;
+    for (const b of bits) {
+      if (!still) { b.y += b.v; b.x += Math.sin(b.y / 40); b.a += b.s; if (b.y > cv.height && Date.now() < end - 3000) b.y = -12; }
+      c.save(); c.translate(b.x, still ? Math.abs(b.y) : b.y); c.rotate(b.a); c.fillStyle = b.c; c.fillRect(-b.w / 2, -b.w / 4, b.w, b.w / 2); c.restore();
+    }
+    requestAnimationFrame(fall);
+  })();
+  return new Promise(done => { box.onclose = () => { if (sound) sound.pause(); done(); }; });
+}
+$('partyClose').onclick = () => $('party').close();
 // ---- カテゴリの写真 ----
 let reader = null;   // 文字を読む部品。使うときだけ読み込む
 async function getReader() {
@@ -1930,7 +1984,7 @@ function showScan(cols, date, turn, done) {
     lock(true); $('scanErr').textContent = '保存中…';
     let ok = false;
     try {
-      setAll(await call('apiSetGroups', blocks.flatMap(b => b.result()), date));
+      await setGroups(blocks.flatMap(b => b.result()), date);
       ok = true; $('scanErr').textContent = '';
       doubt.forEach(r => { const t = scanFlat_(r.cell.text); if (t.length > 1) learned.set(t, r.who ? groupKey_(byRow.get(r.who)) : ''); });
     } catch (err) { $('scanErr').textContent = err.message; }
@@ -2001,7 +2055,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/29 05:50';   // npm run stamp が入れる
+const VERSION = '12/29 08:58';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

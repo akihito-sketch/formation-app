@@ -681,7 +681,7 @@ test('出場時間を連絡の時刻から計算する', () => {
   assert.deepEqual(calc(end, '27'), [14, [0, 14]]);
   assert.deepEqual(calc(end.replace('11:47', '11:10'), '43'), [64, [32, 32]]);   // メンバーの連絡がずっと前
   assert.deepEqual(calc(end.replace('12:16', '12:06 連絡者 in 27\nout 58\n12:16'), '58')[1][0], 19);   // 前半の交代
-  assert.deepEqual(calc(EXAMPLE.replace(/12:16.*\n/, ''), '43'), [null, null]);   // 時刻が足りない
+  assert.deepEqual(calc(EXAMPLE.replace(/12:16.*\n/, ''), '43'), [70, [35, 35]]);   // 時刻が足りなければ標準
 });
 
 test('続けた入れ替えをまとめて保存しても、1回ずつと同じになる', () => {
@@ -1056,4 +1056,41 @@ test('大会ページの選手一覧を貼ると、番号と選手が合う', ()
   }
   assert.deepEqual({ ...g.cupPaste_(NAMED.map((p, i) => row(p, i).slice(0, 3).join(' ')).join('\n'), players).found }, want);
   assert.deepEqual([...g.cupPaste_('5\tDF\t知らない 人', players).lost], ['5 知らない 人']);
+});
+
+// ---- 標準の時間と昔の記録 ----
+test('標準の時間は、練習試合30分、大会とリーグ35分、ファイナルと選手権40分', () => {
+  const g = app(), u = c => { const x = g.usualMinutes_(c); return [x.half, x.game].join(); };
+  assert.deepEqual(['TRM', '御殿場Cup TRM', 'リーガS', '', 'リーガSファイナル', '2026 選手権'].map(u), ['30,30', '30,30', '35,30', '35,30', '40,30', '40,30']);
+  const m = (t, c) => g.minutesOf_(t, c || 'TRM');
+  assert.deepEqual(['3本目', '2本目4本目', '1本目10分のみ、4本目', '2本目、3本目15分から', '4本目残り5分くらい', '1本半', 'フル出場'].map(t => m(t)), [30, 60, 40, 45, 5, 45, 60]);
+  assert.deepEqual([m('前半', 'リーガS'), m('フル出場', 'リーガSファイナル')], [35, 80]);
+  for (const t of ['', '不明', '3本目途中', '2本目途中 3本目', '前半～後半途中まで', '64:06～', '後半途中交代', '途中出場', '2回出場', '3本目 4本目途中で57:37']) assert.equal(m(t), null, t);
+});
+
+test('まとめて送られた試合は標準の時間にし、交代の時刻が分からない選手は不明にする', () => {
+  const g = app(), text = '16:00 連絡者 選手権 vs見本高\n80.58.33.42.34.48.39.18.43.96.75\n16:01 連絡者 前半終了\n16:01 連絡者 後半開始\n16:02 連絡者 in 71\nout 58\n16:03 連絡者 試合終了';
+  const id = g.call('apiCreate', text, '2026-12-20').match.id, at = n => { const m = g.call('apiSetFocus', n).focus.matches[0]; return [m.minutes, m.usual]; };
+  assert.deepEqual(at('43'), [80, true]);
+  assert.deepEqual(at('58'), [null, false]);
+  g.call('apiSaveRecord', id, '58', { 出場時間: '55' });   // 人が入れた時間が一番
+  assert.deepEqual(at('58'), [55, false]);
+  // 終わりの連絡がないだけなら、交代の時刻は使う
+  const live = '10:00 連絡者 ユースリーグ vs別の高校\n80.58.33.42.34.48.39.18.43.96.75\n10:36 連絡者 前半終了\n10:46 連絡者 後半開始\n10:56 連絡者 in 71\nout 58';
+  g.call('apiCreate', live, '2026-12-21');
+  assert.deepEqual(at('58'), [46, false]);
+});
+
+test('図のない昔の記録も、書いてある時間帯から計算し、手で入れた時間を優先する', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  g.call('apiImportHistory', '日付,試合カテゴリ,相手,出場時間帯\n2026/12/12,リーガSファイナル,A大学,フル出場\n2026/12/19,TRM,B高校,2本目途中');
+  const ms = () => g.call('apiLoad').focus.matches.map(m => [m.minutes, m.estimated, m.usual]);
+  assert.deepEqual(ms(), [[null, false, false], [80, true, true]]);
+  const m = g.call('apiLoad').focus.matches[0], v = { 日付: m.date, 試合カテゴリ: 'TRM', 相手: m.title, 出場時間帯: m.time };
+  assert.throws(() => g.call('apiSaveOld', m, { ...v, 出場時間: '0' }), /出場時間/);
+  g.call('apiSaveOld', m, { ...v, 出場時間: '１８' });
+  assert.deepEqual(ms()[0], [18, false, false]);
+  g.call('apiImportHistory', '日付,試合カテゴリ,相手,出場時間帯\n2026/12/13,,B大学(リーガSファイナル),フル出場');   // カテゴリが空なら相手の欄から
+  assert.equal(ms()[1][0], 80);
 });
