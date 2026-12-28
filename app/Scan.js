@@ -88,6 +88,46 @@ function scanPitch_(col) {
   return col.slice(1).map(function (c, i) { return c.y - col[i].y; }).sort(function (a, b) { return a - b; })[(col.length - 1) >> 1] || col[0].h;
 }
 
+// 読んだ文字から、表の日付を決める。「/」は「7」と読まれやすいので、日付として成り立つ読み方が1つだけなら採る。
+// 年がなければ、today までで一番近い年にする。決められなければ ''
+function scanDate_(text, today) {
+  var found = {}, t = String(text || '').normalize('NFKC').replace(/[\s|]/g, '').replace(/[年月.\-・]/g, '/').replace(/[日,]+$/, '');
+  var add = function (y, m, d) {
+    var at = new Date(Date.UTC(y, m - 1, d));
+    if (at.getUTCMonth() === m - 1 && at.getUTCDate() === Number(d)) found[at.toISOString().slice(0, 10)] = 1;
+  };
+  var full = t.match(/20\d\d[\/7]\d[\d\/]*/), short = t.match(/^\D*(\d{1,2})\/(\d{1,2})\D*$/);
+  if (full) {
+    for (var a = 1; a < 3; a++) for (var b = 1; b < 3; b++) {
+      var r = full[0].match(new RegExp('^(20\\d\\d)[/7]([1-9]\\d{' + (a - 1) + '}|0\\d)[/7]([1-9]\\d{' + (b - 1) + '}|0\\d)$'));
+      if (r) add(r[1], Number(r[2]), Number(r[3]));
+    }
+  } else if (short) {
+    add(today.slice(0, 4), Number(short[1]), Number(short[2]));
+    var one = Object.keys(found)[0];
+    if (one > today) { found = {}; add(today.slice(0, 4) - 1, Number(short[1]), Number(short[2])); }
+  }
+  found = Object.keys(found);
+  return found.length === 1 ? found[0] : '';
+}
+
+// 文字の近くの明るさと比べて、薄い罫線や影を白くし、文字だけを黒く残す
+function scanClean_(px, w, h) {
+  var step = 120, x, y, i;
+  for (y = 0; y < h; y++) {
+    var bg = [];
+    for (x = 0; x < w; x += step) {
+      var v = [];
+      for (i = x; i < Math.min(w, x + step); i++) v.push(px[(y * w + i) * 4 + 1]);
+      bg.push(v.sort(function (a, b) { return a - b; })[Math.floor(v.length * 0.85)] || 1);
+    }
+    for (x = 0; x < w; x++) {
+      i = (y * w + x) * 4;
+      px[i] = px[i + 1] = px[i + 2] = 255 * Math.min(1, Math.max(0, (px[i + 1] / bg[Math.floor(x / step)] - 0.5) / 0.4));
+    }
+  }
+}
+
 // 見出しの枠か。文字がグループの名前に近ければ、その名前を返す
 function scanGroup_(text, groups) {
   var best = '', top = 0.6, t = scanFlat_(text).toLowerCase();

@@ -58,6 +58,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .seg .g3,#plist h3.g3,.p span.g3,.ink .g3,#bench .g3,.g3 .nm { color:#1746c7 !important; } .seg .g2,#plist h3.g2,.p span.g2,.ink .g2,#bench .g2,.g2 .nm { color:#bd1515 !important; } .seg .g1,#plist h3.g1,.p span.g1,.ink .g1,#bench .g1,.g1 .nm { color:#08702f !important; }
 .key.lim { border:1px solid #b99ab9; } .ink { display:flex; gap:12px; font-size:13px; font-weight:700; } #boardBox .ink { padding:10px 16px 0; } #boardBox .ink span { background:#fff; border-radius:5px; padding:0 8px; }
 .shot { position:relative; display:grid; place-items:center; min-height:48px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; } .shot input { position:absolute; inset:0; opacity:0; cursor:pointer; } .shot:focus-within { outline:3px solid #2b7de9; }
+#scanCut canvas { display:block; max-width:100%; height:40px; object-fit:contain; margin-top:6px; border:1px solid var(--line,#ddd); border-radius:6px; } #gWhen { margin-bottom:8px; }
 #scanNote { font-size:14px; white-space:pre-line; } #scanList section { margin-top:14px; } #scanList h3 { margin:0 0 6px; font-size:14px; } .ask { margin:8px 0; padding:8px; border-radius:10px; background:#fff3df; } .ask canvas { display:block; max-width:100%; height:38px; object-fit:contain; background:#fff; border-radius:6px; } #scanFoot { position:sticky; bottom:-16px; margin:12px -16px -16px; padding:12px 16px; background:#fff; border-top:1px solid var(--line); }
 #oldBox { margin-top:8px; }
 #wordGo,#qrGo { display:block; margin-top:8px; font-size:13px; } #app > #wordGo { margin-top:28px; } #logout { margin-top:8px !important; } #qrBox svg { display:block; width:min(100%,300px); height:auto; margin:8px auto; } .qrWarn { font-size:13px; } #byGoogle { margin:16px 0 0; } #login details p { margin:8px 0 0; }
@@ -236,6 +237,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <h2 class="edit">写真から取り込む</h2>
     <div class="row edit"><label class="shot">カメラで撮る<input id="shotCam" type="file" accept="image/*" capture="environment"></label><label class="shot">画像を選ぶ<input id="shotPick" type="file" accept="image/*"></label></div>
     <h2 class="edit">カテゴリ</h2>
+    <select id="gWhen" aria-label="いつのカテゴリを見るか" hidden></select>
     <div id="board"></div>
     <div class="bar"><span class="ink"><span class="g3">3年</span><span class="g2">2年</span><span class="g1">1年</span><span><i class="key lim"></i> 限定参加</span></span></div>
     <div id="move" hidden><div id="moveText"></div><div id="moveTo"></div></div>
@@ -274,6 +276,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
   </form></dialog>
   <dialog id="scan"><form method="dialog" id="scanForm">
     <h2>写真のカテゴリ分けを確認</h2>
+    <label>表の日付<input type="date" id="scanDate" required></label><div id="scanCut"></div>
     <p id="scanNote"></p>
     <div id="scanList"></div>
     <p id="scanErr" role="alert"></p>
@@ -1036,10 +1039,12 @@ $('yearDo').onclick = () => {
     return all.year + '年度に切り替えました';
   });
 };
+const whenOf = h => h.sheet ? h.date + 'の表' : h.time;
 function drawHistory() {
-  list('hist', all.history.slice(0, histMax).map(h =>
-    h.time + '  ' + [h.number, h.name].filter(Boolean).join(' ') + '  ' + h.from + ' → ' + h.to), 'まだありません');
-  $('histMore').hidden = all.history.length <= histMax;
+  const moved = all.history.filter(h => !h.same);
+  list('hist', moved.slice(0, histMax).map(h =>
+    whenOf(h) + '  ' + [h.number, h.name].filter(Boolean).join(' ') + '  ' + h.from + ' → ' + h.to), 'まだありません');
+  $('histMore').hidden = moved.length <= histMax;
 }
 $('histMore').onclick = () => { histMax += 100; drawHistory(); };
 function options(pairs) {
@@ -1133,8 +1138,9 @@ function openEdit(p) {
   f['限定参加'].checked = !!p && p.limited;
   // 名前で探す。名前がまだない選手は背番号で探す
   const past = p ? all.history.filter(h => p.name ? flat(h.name) === flat(p.name) : !h.name && h.number === p.number) : [];
+  past.splice(0, past.length, ...past.filter(h => !h.same));
   $('editHist').hidden = !past.length;
-  $('editHist').querySelector('ul').replaceChildren(...past.map(h => el('li', h.time + '  ' + h.from + ' → ' + h.to)));
+  $('editHist').querySelector('ul').replaceChildren(...past.map(h => el('li', whenOf(h) + '  ' + h.from + ' → ' + h.to)));
   $('edit').showModal();
 }
 $('form').onsubmit = async e => {
@@ -1393,21 +1399,31 @@ $('fPick').onchange = () => $('fPick').value && work('保存中…', async () =>
 });
 
 // カテゴリ
+const dayText = d => { const [y, m, n] = d.split('-').map(Number); return `${y}年${m}月${n}日`; };
+const rosterAt = d => d && yearOf_(d) < all.year ? all.past[yearOf_(d)] || [] : all.players;
+$('gWhen').onchange = () => { unpick(); drawGroups(); };
 function drawGroups() {
   const rank = p => LINES.includes(p.line) ? LINES.indexOf(p.line) : 9;
+  // 表の日付を選ぶと、その日のカテゴリを見られる(見るだけ)
+  const days = [...new Set(all.history.filter(h => h.sheet).map(h => h.date))], was = $('gWhen').value;
+  $('gWhen').hidden = !days.length;
+  $('gWhen').replaceChildren(...options([['', '今のカテゴリ'], ...days.map(d => [d, dayText(d) + 'の表'])]));
+  const day = $('gWhen').value = days.includes(was) ? was : '';
+  const at = new Map(), people = !day ? all.players : rosterAt(day).filter(p => { const g = groupAt_(all.history, p, day); at.set(p, g); return g !== null; });
+  const inGroup = p => !day ? groupOf(p) : all.groups.some(g => g.name === at.get(p)) ? at.get(p) : '';
   const cols = [...all.groups, { name: '', color: '#efe6ea' }].map(g => {
-    const ps = all.players.filter(p => groupOf(p) === g.name).sort((a, b) => rank(a) - rank(b));
+    const ps = people.filter(p => inGroup(p) === g.name).sort((a, b) => rank(a) - rank(b));
     if (!g.name && !ps.length) return null;
     const box = el('section', '', 'g');
     const h = el('h2', g.name || '未分類');
     h.append(el('small', ps.length + '人'));
     h.style.setProperty('--c', g.color);
     box.append(h, ...ps.map(p => {
-      const b = el('button', '', 'g' + gradeOf(p) + (p.limited ? ' lim' : '') + (chosen.has(p.row) ? ' sel' : ''));
-      b.setAttribute('aria-pressed', chosen.has(p.row));
+      const b = el('button', '', 'g' + gradeOf(p) + (p.limited && !day ? ' lim' : '') + (!day && chosen.has(p.row) ? ' sel' : ''));
+      b.setAttribute('aria-pressed', !day && chosen.has(p.row));
       b.append(lineTag(p), el('span', p.name || '名前なし', 'nm'), el('small', p.number));
       b.onclick = () => {
-        if (busy || role !== 'edit') return;
+        if (busy || role !== 'edit' || day) return;
         chosen.has(p.row) ? chosen.delete(p.row) : chosen.add(p.row);
         b.classList.toggle('sel'); b.setAttribute('aria-pressed', chosen.has(p.row));
         drawMove();
@@ -1452,6 +1468,41 @@ function cutCell(sheet, q, bg) {
   g.putImageData(d, 20, 15);
   return c;
 }
+// 表の上にある日付を読む。枠の外の小さな字なので、場所を探してから切り出し、線を消して読み直す
+async function readDate(sheet, cols, w) {
+  const H = Math.min(sheet.height, Math.max(60, Math.round(Math.min(...cols.map(c => c[0].y)) + cols[0][0].h)));
+  const cutOut = (x, y, cw, ch, k, clean) => {
+    const c = el('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    c.width = cw; c.height = ch;
+    g.drawImage(sheet, x, y, cw, ch, 0, 0, cw, ch);
+    if (clean) { const d = g.getImageData(0, 0, cw, ch); scanClean_(d.data, cw, ch); g.putImageData(d, 0, 0); }
+    const big = el('canvas'), b = big.getContext('2d');
+    big.width = cw * k + 60; big.height = ch * k + 60;
+    b.fillStyle = '#fff'; b.fillRect(0, 0, big.width, big.height); b.imageSmoothingQuality = 'high';
+    b.drawImage(c, 30, 30, cw * k, ch * k);
+    return big;
+  };
+  const like = /20\d\d\D?\d[\d\/年月日.\- ]*\d|\d\s*[\/月]\s*\d/;
+  let out = { date: '', cut: null };
+  try {
+    for (const [k, clean] of [[1, false], [2, true], [1, true]]) {
+      await w.setParameters({ tessedit_pageseg_mode: '11' });
+      const page = (await w.recognize(cutOut(0, 0, sheet.width, H, k, clean), {}, { blocks: true })).data;
+      const words = (page.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines)).filter(l => like.test(l.text.normalize('NFKC')));
+      for (const l of words) {
+        const m = 14, at = v => Math.round((v - 30) / k), x = Math.max(0, at(l.bbox.x0) - m), y = Math.max(0, at(l.bbox.y0) - m);
+        const cw = Math.min(sheet.width - x, at(l.bbox.x1) + m - x), ch = Math.min(sheet.height - y, at(l.bbox.y1) + m - y);
+        await w.setParameters({ tessedit_pageseg_mode: '7' });
+        for (const z of [3, 2]) {
+          const cut = cutOut(x, y, cw, ch, z, true), date = scanDate_((await w.recognize(cut)).data.text, today_());
+          if (!out.cut) out.cut = cut;
+          if (date) return { date, cut };
+        }
+      }
+    }
+  } finally { await w.setParameters({ tessedit_pageseg_mode: '7' }); }
+  return out;
+}
 async function readPhoto(file) {
   const img = new Image(), url = URL.createObjectURL(file);
   img.src = url;
@@ -1484,6 +1535,7 @@ async function readPhoto(file) {
     }
     if (cells.length) out.push({ group, cells });
   }
+  out.when = await readDate(sheet, cols, w);
   return out;
 }
 async function scanPhoto(input) {
@@ -1493,14 +1545,20 @@ async function scanPhoto(input) {
   await work('写真を読み取り中…', async () => {
     await post({ fn: 'load' });
     await redraw();
-    askScan(await readPhoto(file));
+    const cols = await readPhoto(file);
+    askScan(cols, cols.when.date);
   });
 }
 $('shotCam').onchange = $('shotPick').onchange = e => scanPhoto(e.target);
 
-function askScan(cols) {
-  const flatCells = cols.flatMap(c => c.cells), hit = scanMatch_(flatCells, all.players);
-  if (!hit.some(h => h.player)) throw new Error('名簿の選手が見つかりません。カテゴリ分けの表を、明るい所で大きく写してください');
+function askScan(cols, date, keep) {
+  const yearAt = d => d ? yearOf_(d) : all.year, year = yearAt(date), people = rosterAt(date);
+  const flatCells = cols.flatMap(c => c.cells), hit = scanMatch_(flatCells, people);
+  $('scanDate').value = date; $('scanCut').replaceChildren(...(cols.when.cut ? [cols.when.cut] : []));
+  // その日の表で今のカテゴリも変わるか。もっと新しい記録があれば、その日の記録として残すだけ
+  const live = p => year >= all.year && (!date || groupNewest_(all.history, p, date));
+  const before = p => live(p) ? groupOf(p) : groupAt_(all.history, p, date);
+  if (year >= all.year && !hit.some(h => h.player)) throw new Error('名簿の選手が見つかりません。カテゴリ分けの表を、明るい所で大きく写してください');
   let at = 0;
   const found = new Set(hit.filter(h => h.sure).map(h => h.player.row));
   const nameOf = p => [p.number, p.name].filter(Boolean).join(' ');
@@ -1508,7 +1566,7 @@ function askScan(cols) {
     const pink = scanPink_(c.cells), rows = c.cells.map((x, i) => ({ ...x, ...hit[at++], pink: pink[i] })), sure = rows.filter(r => r.sure);
     // 見出しが読めなければ、写っている選手の多くが今いるカテゴリとみなす
     const votes = {};
-    sure.forEach(r => { votes[groupOf(r.player)] = (votes[groupOf(r.player)] || 0) + 1; });
+    sure.forEach(r => { const g = before(r.player) || groupOf(r.player); votes[g] = (votes[g] || 0) + 1; });
     const guess = c.group || (Object.entries(votes).sort((a, b) => b[1] - a[1])[0] || [''])[0];
     const box = el('section'), h = el('h3', (ci + 1) + '列目 ' + rows.length + '人'), sel = el('select'), list = el('div');
     sel.replaceChildren(...options([['*', 'この列は取り込まない'], ...all.groups.map(g => [g.name, g.name + ' にする'])]));
@@ -1522,31 +1580,31 @@ function askScan(cols) {
       return { r, s, d };
     });
     const skip = new Set();
-    const items = () => sel.value === '*' ? [] : [...sure.map(r => [r.player, r.pink]), ...asks.filter(a => a.s.value).map(a => [all.players.find(p => String(p.row) === a.s.value), a.r.pink])]
-      .filter(([p, lim]) => groupOf(p) !== sel.value || p.limited !== lim);
+    const items = () => sel.value === '*' ? [] : [...sure.map(r => [r.player, r.pink]), ...asks.filter(a => a.s.value).map(a => [people.find(p => String(p.row) === a.s.value), a.r.pink])];
+    const differs = ([p, lim]) => before(p) !== sel.value || live(p) && p.limited !== lim;
     const draw = () => {
-      const now = items();
+      const now = items().filter(differs);
       list.replaceChildren(...now.map(([p, lim]) => {
         const l = el('label', '', 'check'), i = el('input'), t = el('span');
         i.type = 'checkbox'; i.checked = !skip.has(p.row);
         i.onchange = () => { i.checked ? skip.delete(p.row) : skip.add(p.row); count(); };
-        t.append(el('b', nameOf(p), 'nm'), '  ' + [groupOf(p) !== sel.value && (groupOf(p) || '未分類') + ' → ' + sel.value, p.limited !== lim && (lim ? '限定参加にする' : '限定参加を外す')].filter(Boolean).join('、'));
+        t.append(el('b', nameOf(p), 'nm'), '  ' + [before(p) !== sel.value && (before(p) === null ? '' : (before(p) || '未分類') + ' → ') + sel.value, live(p) && p.limited !== lim && (lim ? '限定参加にする' : '限定参加を外す')].filter(Boolean).join('、'));
         l.classList.add('g' + gradeOf(p));
         l.append(i, t);
         return l;
       }));
-      if (sel.value !== '*' && !now.length) list.append(el('p', '今と同じです'));
+      if (sel.value !== '*' && !now.length) list.append(el('p', '前と同じです'));
       count();
     };
     sel.onchange = draw;
     asks.forEach(a => { a.s.onchange = () => { fill(); draw(); }; });
     box.append(h, sel, list, ...(asks.length ? [el('h3', '読み取れなかった選手。画像を見て選んでください'), ...asks.map(a => a.d)] : []));
-    return { box, draw, asks, result: () => items().filter(([p]) => !skip.has(p.row)).map(([p, lim]) => ({ ref: ref(p), group: sel.value, limited: lim })) };
+    return { box, draw, asks, changed: () => items().filter(differs).filter(([p]) => !skip.has(p.row)).length, result: () => items().filter(([p]) => !skip.has(p.row)).map(([p, lim]) => ({ ref: ref(p), group: sel.value, limited: lim })) };
   });
   // 同じ選手を2か所で選べないよう、残っている選手だけを並べる
   const fill = () => {
     const used = new Set(pickers.map(s => s.value).filter(Boolean));
-    const rest = all.players.filter(p => !found.has(p.row)).sort((a, b) => (a.number || 9999) - (b.number || 9999));
+    const rest = people.filter(p => !found.has(p.row)).sort((a, b) => (a.number || 9999) - (b.number || 9999));
     for (const s of pickers) {
       const v = s.value;
       s.replaceChildren(...options([['', s.dataset.guess ? 'とばす' : '選ばない(とばす)'], ...rest.filter(p => String(p.row) === v || !used.has(String(p.row))).map(p => [String(p.row), nameOf(p) + (String(p.row) === s.dataset.guess ? '  ←似ています' : '')])]));
@@ -1554,28 +1612,35 @@ function askScan(cols) {
     }
   };
   const count = () => {
-    const n = blocks.reduce((k, b) => k + b.result().length, 0);
-    $('scanSave').textContent = n ? n + '人を反映する' : '変更なし';
-    $('scanSave').disabled = !n;
+    const n = blocks.reduce((k, b) => k + b.result().length, 0), c = blocks.reduce((k, b) => k + b.changed(), 0);
+    $('scanSave').textContent = !date ? '日付を入れてください' : n + '人を保存' + (c ? '(変更' + c + '人)' : '(変更なし)');
+    $('scanSave').disabled = !n || !date;
   };
+  // 日付だけを直したときは、選んであった列と選手を残す
+  if (keep && keep.year === year) {
+    blocks.forEach((b, i) => { b.box.querySelector('select').value = keep.groups[i]; });
+    pickers.forEach((s, i) => { s.append(...options([[keep.picks[i], '']])); s.value = keep.picks[i]; });
+  }
   fill();
   $('scanList').replaceChildren(...blocks.map(b => b.box));
   blocks.forEach(b => b.draw());
-  const asked = pickers.length, missing = all.players.length - found.size;
-  $('scanNote').textContent = `${flatCells.length}人分を見つけ、${found.size}人を読み取りました。` + (asked ? `\n読み取れなかった${asked}人は、下で選べます。` : '') + (missing ? `\n選ばれていない選手は、今のカテゴリのままです。` : '');
+  const asked = pickers.length, missing = people.length - found.size, newer = date ? all.history.find(h => h.date > date) : null;
+  $('scanNote').textContent = (!date ? '日付を読み取れませんでした。表の日付を選んでください。\n' : '日付が合っているか確かめてください。\n' + (date > today_() ? '先の日付です。\n' : '') + (year < all.year ? (people.length ? `${year}年度の記録として残します。今のカテゴリは変わりません。\n` : `${year}年度の名簿がないので、保存できません。\n`) : newer ? 'これより新しい記録がある選手は、その日の記録だけを残し、今のカテゴリは変えません。\n' : '')) + `${flatCells.length}人分を見つけ、${found.size}人を読み取りました。` + (asked ? `\n読み取れなかった${asked}人は、下で選べます。` : '') + (missing ? `\n選ばれていない選手は、記録しません。` : '');
   $('scanErr').textContent = '';
   $('scanForm').onsubmit = async e => {
     e.preventDefault();
     if (busy) return;
     busy = true; $('scanSave').disabled = true; $('scanErr').textContent = '保存中…';
     try {
-      const d = await call('apiSetGroups', blocks.flatMap(b => b.result()));
+      const d = await call('apiSetGroups', blocks.flatMap(b => b.result()), date);
       setAll(d);
-      $('scan').close(); say('カテゴリを反映しました');
+      $('scan').close(); say(dayText(date) + 'のカテゴリを保存しました');
     } catch (err) { $('scanErr').textContent = err.message; $('scanSave').disabled = false; }
     finally { busy = false; }
   };
-  $('scan').showModal();
+  // 年度が変わると照らす名簿も変わるので、作り直す
+  $('scanDate').onchange = () => { if (!busy) askScan(cols, $('scanDate').value, { year, groups: blocks.map(b => b.box.querySelector('select').value), picks: pickers.map(s => s.value) }); };
+  if (!$('scan').open) $('scan').showModal();
 }
 $('scanCancel').onclick = () => $('scan').close();
 
@@ -1615,7 +1680,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 12:59';   // npm run stamp が入れる
+const VERSION = '12/28 13:04';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

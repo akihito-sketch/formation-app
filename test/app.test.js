@@ -557,15 +557,36 @@ test('ユニフォームの色を試合ごとに残せる', () => {
   assert.throws(() => g.call('apiKit', id, '黒'), /ありません/);
 });
 
-test('写真から読んだグループ分けをまとめて反映し、履歴に残す', () => {
-  const g = app(), ps = g.call('apiLoad').players, by = n => ps.find(p => p.number === n), ref = p => ({ row: p.row, number: p.number, name: p.name });
-  const d = g.call('apiSetGroups', [{ ref: ref(by('58')), group: 'Blue', limited: true }, { ref: ref(by('48')), group: 'Yellow', limited: false }]);
-  const now = n => { const p = d.players.find(x => x.number === n); return [p.group, p.limited]; };
-  assert.deepEqual([now('58'), now('48'), now('80')], [['Blue', true], ['Yellow', false], ['Blue', false]]);
-  assert.equal(d.history.length, g.sheets['グループ履歴'].v.length - 1);
-  assert.deepEqual(d.history.filter(h => h.number === '58').length, 2);   // 登録したときと、今回
-  assert.throws(() => g.call('apiSetGroups', [{ ref: ref(by('80')), group: 'ない', limited: false }]), /ありません/);
-  assert.throws(() => g.call('apiSetGroups', [{ ref: { ...ref(by('80')), name: '別人' }, group: 'Blue' }]), /やり直して/);
+test('写真のカテゴリ分けを、表の日付で保存する。古い表を後から入れても今のカテゴリは変わらない', () => {
+  const g = app();
+  g.sheets['グループ履歴'].v = g.sheets['グループ履歴'].v.slice(0, 1).map(r => r.slice(0, 5));   // 「日付」の列がない前の版から
+  const ps = g.call('apiLoad').players, by = n => ps.find(p => p.number === n), ref = p => ({ row: p.row, number: p.number, name: p.name });
+  const put = (date, a, b, lim) => g.call('apiSetGroups', [{ ref: ref(by('58')), group: a, limited: !!lim }, { ref: ref(by('48')), group: b, limited: false }], date);
+  const now = (d, n) => { const p = d.players.find(x => x.number === n); return [p.group, p.limited]; };
+  const log = (d, n) => plain(d.history.filter(h => h.number === n && !h.same).map(h => [h.date, h.from, h.to]).reverse());
+  let d = put('2026-10-10', 'Blue', 'Yellow', true);
+  assert.deepEqual([now(d, '58'), now(d, '48')], [['Blue', true], ['Yellow', false]]);
+  d = put('2026-08-01', 'Yellow', 'Yellow');   // 古い表
+  assert.deepEqual([now(d, '58'), now(d, '48')], [['Blue', true], ['Yellow', false]]);
+  assert.deepEqual(log(d, '58').slice(-1), [['2026-10-10', 'Yellow', 'Blue']]);
+  assert.deepEqual([g.groupAt_(d.history, by('58'), '2026-09-01'), g.groupAt_(d.history, by('58'), '2026-12-01'), g.groupAt_(d.history, by('58'), '2026-07-01')], ['Yellow', 'Blue', null]);
+  const n = g.sheets['グループ履歴'].v.length;
+  put('2026-08-01', 'Yellow', 'Yellow');
+  assert.equal(g.sheets['グループ履歴'].v.length, n);   // 同じ表は二重に残さない
+  d = put('2026-08-01', 'Blue', 'Yellow');   // 直して入れると、後のほうを採る
+  assert.equal(g.groupAt_(d.history, by('58'), '2026-08-01'), 'Blue');
+  assert.throws(() => put('2026-10-11', 'ない', 'Blue'), /ありません/);
+  assert.throws(() => put('', 'Blue', 'Blue'), /日付/);
+  assert.throws(() => put('2026-02-30', 'Blue', 'Blue'), /日付/);
+  assert.throws(() => g.call('apiSetGroups', [{ ref: { ...ref(by('80')), name: '別人' }, group: 'Blue' }], '2026-10-11'), /やり直して/);
+  assert.throws(() => put('2025-10-11', 'Blue', 'Blue'), /やり直して/);   // その年度の名簿にいない
+});
+
+test('写真の日付を読む。「/」を「7」と読んでも直し、決められなければ空にする', () => {
+  const g = load(), f = t => g.scanDate_(t, '2026-12-28');
+  assert.deepEqual(['2026/12/8', '2026 年 9 月 6 日', '2026710720', '202571179', '12月8日'].map(f), ['2026-12-08', '2026-09-06', '2026-10-20', '2025-11-09', '2026-12-08']);
+  assert.equal(g.scanDate_('12/8', '2026-04-01'), '2025-12-08');
+  assert.deepEqual(['2026/12/98', '2026', '2026年度', '', '99/99'].map(f), ['', '', '', '', '']);
 });
 
 test('写真の文字を名簿に照らし合わせ、怪しいものは確信しない', () => {

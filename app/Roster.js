@@ -34,12 +34,36 @@ function logGroups_(book, rows) {
   }));
 }
 
-// 新しい順。前の版で作ったシートにはまだないので、そのときは空にする。
+// いつの話かが新しい順。日付は、写真の表に書かれた日。画面で動かした分は、その操作をした日になる。
+// 古い表を後から入れてもつながるように、表の「変更前」はその前の記録から決め直す。変わっていない選手は same
 function readHistory_(book) {
   if (!book.getSheetByName(SHEETS_.history.name)) return [];
+  var was = {};
   return rows_(book, 'history').map(function (r) {
-    return { time: r['日時'], number: num_(r['背番号']), name: r['名前'], from: r['変更前'], to: r['変更後'] };
+    var sheet = /^\d{4}-\d{2}-\d{2}$/.test(r['日付'] || '');
+    return { time: r['日時'], date: sheet ? r['日付'] : r['日時'].slice(0, 10), sheet: sheet, number: num_(r['背番号']), name: r['名前'], from: r['変更前'], to: r['変更後'] };
+  }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (h) {
+    var key = groupKey_(h);
+    if (h.sheet && was[key]) h.from = was[key];
+    was[key] = h.to;
+    h.same = h.from === h.to;
+    return h;
   }).reverse();
+}
+function groupKey_(p) {
+  return p.name ? nameKey_(p.name) : '#' + p.number;
+}
+
+// その日のカテゴリ。記録がなければ null
+function groupAt_(history, p, date) {
+  var key = groupKey_(p), h = history.filter(function (x) { return x.date <= date && groupKey_(x) === key; })[0];
+  return h ? (h.to === '未分類' ? '' : h.to) : null;
+}
+
+// その日の表で、今のカテゴリを変えてよいか。もっと新しい記録がある選手は、記録に残すだけにする
+function groupNewest_(history, p, date) {
+  var key = groupKey_(p), h = history.filter(function (x) { return groupKey_(x) === key; })[0];
+  return !h || date >= h.date;
 }
 
 // 番号だけの行を、名前のある行にまとめる
@@ -86,18 +110,32 @@ function apiMoveGroup_(refs, group) {
   });
 }
 
-// 写真から読んだグループ分けを、確かめたあとにまとめて反映する。list は [{ref, group, limited}]
-function apiSetGroups_(list) {
-  if (!list || !list.length) throw new Error('変える選手がいません');
+// 写真から読んだカテゴリ分けを、確かめたあとにまとめて保存する。list は写っていた全員の [{ref, group, limited}]、date は表の日付。
+// 変わっていない選手も、その日のカテゴリとして残す。前の年度の表は、過去の名簿と照らして記録だけ残す。
+function apiSetGroups_(list, date) {
+  if (!list || !list.length) throw new Error('保存する選手がいません');
+  var day = String(date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/), d = day && new Date(Date.UTC(day[1], day[2] - 1, day[3]));
+  if (!d || d.toISOString().slice(0, 10) !== date) throw new Error('表の日付を入れてください');
   return withBook_(function (book) {
-    var sheet = sheet_(book, 'players');
-    var roster = rows_(book, 'players');
-    var moved = list.map(function (x) { checkGroup_(book, x.group); return findRef_(roster, x.ref); });
-    moved.forEach(function (row, i) {
-      setField_(sheet, row, 'グループ', list[i].group);
-      if ((row['限定参加'] !== '') !== !!list[i].limited) setField_(sheet, row, '限定参加', list[i].limited ? '○' : '');
+    if (!book.getSheetByName(SHEETS_.history.name) || header_(sheet_(book, 'history')).indexOf('日付') < 0) ensureSheets_(book);
+    var past = readPast_(book), year = yearOf_(date), old = year < rosterYear_(past);
+    var sheet = sheet_(book, 'players'), log = sheet_(book, 'history'), head = header_(log);
+    var roster = old ? (past[year] || []).map(function (p) { return p.row; }) : rows_(book, 'players');
+    var history = readHistory_(book), now = nowText_(), rows = [];
+    list.forEach(function (x) {
+      checkGroup_(book, x.group);
+      var row = findRef_(roster, x.ref), p = { number: num_(row['背番号']), name: row['名前'] };
+      var group = x.group || '未分類', was = groupAt_(history, p, date), use = !old && groupNewest_(history, p, date);
+      var key = groupKey_(p), done = history.filter(function (h) { return h.date === date && groupKey_(h) === key; })[0];
+      if (!done || !done.sheet || done.to !== group) {
+        var line = { '日時': now, '背番号': p.number, '名前': p.name, '変更前': (was === null ? use && row['グループ'] : was) || '未分類', '変更後': group, '日付': date };
+        rows.push(head.map(function (h) { return line[h] || ''; }));
+      }
+      if (!use) return;
+      setField_(sheet, row, 'グループ', x.group);
+      if ((row['限定参加'] !== '') !== !!x.limited) setField_(sheet, row, '限定参加', x.limited ? '○' : '');
     });
-    logGroups_(book, moved);
+    append_(log, rows);
     return load_(book, 'edit');
   });
 }
