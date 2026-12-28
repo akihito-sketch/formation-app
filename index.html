@@ -72,6 +72,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .p:focus-visible { outline-color:#fff; }
 .ev { list-style:none; margin:0; padding:0; } .ev li { background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin-bottom:6px; font-size:14px; }
 .ev time { font-weight:700; margin-right:8px; font-variant-numeric:tabular-nums; } .ev div { margin-top:4px; } .ev i { display:inline-block; width:40px; margin-right:8px; border-radius:4px; font:700 11px/18px system-ui,sans-serif; text-align:center; background:#3ddc84; color:#2b1a22; } .ev i.out { background:#efe6ea; }
+#listBar { flex-wrap:wrap; } #listBar h2 { margin:0; white-space:nowrap; } #oldAdd { white-space:nowrap; } #fInfo { display:flex; align-items:center; gap:10px; margin:0 auto 0 0; padding:0; border:0; } #fInfo[hidden] { display:none; } #fInfo legend { float:left; padding:0; line-height:44px; font-size:12px; } #fInfo label { display:flex; align-items:center; gap:4px; min-height:44px; color:var(--ink); font-size:15px; } @media (max-width:400px) { #listBar { gap:5px; } #listBar #fInfo { gap:5px; } #listBar #fInfo legend { font-size:11px; } #listBar #fInfo label { font-size:14px; gap:2px; } #listBar #oldAdd { padding:0 5px; font-size:13px; } } #fInfo input { width:22px; height:22px; margin:0; accent-color:var(--go); }
 .bar h2 { margin:12px 0 0; color:var(--ink); } .bar { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:8px 0; font-size:13px; color:var(--sub); }
 .key { display:inline-block; width:14px; height:14px; border-radius:4px; border:2px dashed #c47a00; vertical-align:-2px; }
 #bench { display:flex; flex-wrap:wrap; gap:6px; } #bench button { font-size:14px; padding:6px 10px; }
@@ -145,9 +146,8 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <select id="fGrade" aria-label="学年" hidden></select>
     <dl id="fSum"></dl>
     <p id="fPos"></p></div>
-    <div class="bar"><h2>試合一覧</h2><button id="oldAdd" class="edit">手入力で登録</button></div>
+    <div class="bar" id="listBar"><h2>試合一覧</h2><fieldset id="fInfo" class="edit"><legend>試合情報</legend><label><input type="checkbox" id="infoYes" checked>あり</label><label><input type="checkbox" id="infoNo" checked>なし</label></fieldset><button id="oldAdd" class="edit">手入力で登録</button></div>
     <select id="fFilter" class="edit" aria-label="試合を絞り込む"></select>
-    <select id="fInfo" class="edit" aria-label="試合情報があるかで絞り込む"></select>
     <select id="fKind" class="edit" aria-label="試合カテゴリで絞り込む"></select>
     <div id="fList"></div>
     <details class="edit"><summary>注目する選手を変える</summary><label>選手<select id="fPick"></select></label></details>
@@ -1179,8 +1179,9 @@ const FILTERS = [
 ];
 const TEAM_COLOR = { ブルー: '#7ec8ee', イエロー: '#ffe600', ホワイト: '#fff' };
 // 出ているかどうかと、試合情報があるかは、別々に選んで組み合わせられる
-const INFOS = [['試合情報 あり・なし', () => true], ['試合情報がある試合だけ', m => !m.old], ['試合情報がない試合だけ', m => m.old]];
-$('fFilter').onchange = $('fInfo').onchange = $('fKind').onchange = $('fGrade').onchange = () => drawFocus();
+for (const [id, other] of [['infoYes', 'infoNo'], ['infoNo', 'infoYes']]) $(id).onchange = () => { if (!$(id).checked) $(other).checked = true; drawFocus(); };   // 両方外すと何も出ないので、もう片方を付ける
+const infoOk = m => m.old ? $('infoNo').checked : $('infoYes').checked;
+$('fFilter').onchange = $('fKind').onchange = $('fGrade').onchange = () => drawFocus();
 
 function drawFocus() {
   let f = all.focus;
@@ -1244,13 +1245,11 @@ function drawFocus() {
   const promoted = spans.filter(s => s.team === 'ブルー' || s.team === 'イエロー').map(s => `${s.team}の期間: ${s.from.slice(0, 4)}年${md(s.from)}～${md(s.to)}(${s.n}試合)`);
   $('fPos').textContent = [timed.length && timed.length < on.length && '出場時間は、時間が分かる' + timed.length + '試合の分です', list.length && 'ポジション: ' + list.join('、'), ...promoted].filter(Boolean).join('\n');
 
-  const chosenFilter = $('fFilter').value || '1', info = $('fInfo').value || '0';   // はじめは、出ている試合だけ
-  const inYear = ['*', all.focus.grade].includes($('fGrade').value) ? 1 : 0, extra = info === '2' ? 0 : others.length * inYear;
-  $('fFilter').replaceChildren(...options(FILTERS.map(([t, test], i) => [String(i), t, f.matches.filter(m => test(m) && INFOS[info][1](m)).length + (FILTERS[i][2] ? extra : 0)]).filter(([i, t, n]) => n || i === chosenFilter || !/のとき/.test(t)).map(([i, t, n]) => [i, t + '(' + n + ')'])));
+  const chosenFilter = $('fFilter').value || '1';   // はじめは、出ている試合だけ
+  const inYear = ['*', all.focus.grade].includes($('fGrade').value) ? 1 : 0, extra = $('infoYes').checked ? others.length * inYear : 0;
+  $('fFilter').replaceChildren(...options(FILTERS.map(([t, test], i) => [String(i), t, f.matches.filter(m => test(m) && infoOk(m)).length + (FILTERS[i][2] ? extra : 0)]).filter(([i, t, n]) => n || i === chosenFilter || !/のとき/.test(t)).map(([i, t, n]) => [i, t + '(' + n + ')'])));
   $('fFilter').value = chosenFilter;
-  $('fInfo').replaceChildren(...options(INFOS.map(([t, test], i) => [String(i), t + '(' + (f.matches.filter(m => test(m) && FILTERS[chosenFilter][1](m)).length + (FILTERS[chosenFilter][2] && i < 2 ? others.length * inYear : 0)) + ')'])));
-  $('fInfo').value = info;
-  const pick = f.matches.filter(m => FILTERS[chosenFilter][1](m) && INFOS[info][1](m)), kinds = {}, kindWas = $('fKind').value;
+  const pick = f.matches.filter(m => FILTERS[chosenFilter][1](m) && infoOk(m)), kinds = {}, kindWas = $('fKind').value;
   pick.forEach(m => { const k = m.category || 'カテゴリなし'; kinds[k] = (kinds[k] || 0) + 1; });
   $('fKind').replaceChildren(...options([['', 'すべての試合カテゴリ'], ...Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, k + '(' + n + ')'])]));
   $('fKind').value = kinds[kindWas] ? kindWas : '';
@@ -1283,7 +1282,7 @@ function drawFocus() {
     row.append(v, w); c.append(row);
     return c;
   }));
-  if (FILTERS[chosenFilter][2] && !kind && inYear && info !== '2') $('fList').append(...others.map(plain));
+  if (FILTERS[chosenFilter][2] && !kind && extra) $('fList').append(...others.map(plain));
   if (f.matches.length && !$('fList').children.length) $('fList').append(el('p', 'あてはまる試合はありません'));
   if (!f.matches.length) $('fList').append(el('p', 'まだ試合がありません。「取込」か「手入力で登録」で足せます'));
 }
@@ -1613,7 +1612,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 12:47';   // npm run stamp が入れる
+const VERSION = '12/28 12:52';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
