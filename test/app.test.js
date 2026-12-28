@@ -861,3 +861,16 @@ test('大会名が文面の別の行にあっても、試合カテゴリが付�
   g.call('apiCreate', EXAMPLE, '2026-12-25');
   assert.deepEqual(g.call('apiLoad').focus.matches.map(m => m.category), ['', '御殿場Cup']);
 });
+
+test('出場時間を0にした試合は、番号があっても出場に数えない。空欄に戻せば元どおり', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  const id = g.call('apiCreate', EXAMPLE, '2026-12-25').id || g.call('apiLoad').focus.matches[0].id;
+  const get = () => { const m = g.call('apiLoad').focus.matches[0]; return [m.played, m.started, m.status, m.goals]; };
+  const was = get();
+  assert.equal(was[0], true);
+  g.call('apiSaveRecord', id, '58', { 出場時間: '0' });
+  assert.deepEqual(get(), [false, false, '出場なし', 0]);
+  g.call('apiSaveRecord', id, '58', {});
+  assert.deepEqual(get(), was);
+});

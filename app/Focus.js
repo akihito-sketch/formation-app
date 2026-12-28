@@ -111,11 +111,13 @@ function focus_(book, past) {
       Object.keys(lineups[m.id] || {}).forEach(function (k) { slots[k] = lineups[m.id][k][number] || ''; });
       var r = records.filter(mine)[0] || {};
       var a = appearance_(parseMessage_(m.readable), slots, number, Number(r['ハーフの長さ']) || 0);
+      var out = r['出場時間'] !== '' && r['出場時間'] !== undefined && Number(r['出場時間']) === 0;   // 0分と書いた試合は、番号があっても本人は出ていない
+      if (out) { slots = {}; a = { status: '出場なし', played: false, events: [], minutes: null, parts: null }; }
       return {
         id: m.id, number: number, grade: String(gradeOf_(personIn(m).grade) || ''), date: m.date, title: m.title, opponent: m.opponent, category: category_(m.title + ' ' + m.opponent, true) || category_(headText_(m.readable), true),
         slots: slots, status: a.status, played: a.played, started: !!slots.first, full: a.status === 'フル出場', events: a.events,
         minutes: r['出場時間'] ? Number(r['出場時間']) : a.minutes, estimated: !r['出場時間'], parts: r['出場時間'] ? null : a.parts,
-        goals: goals.filter(mine).length,
+        goals: out ? 0 : goals.filter(mine).length,
         half: r['ハーフの長さ'] || '', fixedMinutes: r['出場時間'] || '', assists: r['アシスト'] || '',
         rating: r['評価'] || '', good: r['良かったところ'] || '', next: r['次の課題'] || ''
       };
