@@ -970,3 +970,19 @@ test('写真の見出し行は選手にしない。読み直した文字は、�
   const ps = [{ row: 2, number: '1', name: '山田 花子', kana: '', grade: '3' }, { row: 3, number: '2', name: '川上 桜', kana: '', grade: '3' }];
   assert.equal(g.scanMatch_([{ text: 'ーー', texts: ['ーー', '山田花了'], grade: '' }], ps)[0].player.name, '山田 花子');
 });
+
+test('写真の列は、見出し・色・左からの並びでグループを決める', () => {
+  const g = load(), gs = [['Blue', '#7ec8ee'], ['Yellow', '#ffff00'], ['White', '#ffffff'], ['リハビリ', '#ebcdee']].map(([name, color]) => ({ name, color }));
+  const no = { text: '', tint: '' }, is = text => ({ text, tint: '' }), on = tint => ({ text: '', tint });
+  const of = (...h) => Array.from(g.scanHeads_(h, gs));
+  assert.deepEqual(of(no), ['Blue']);
+  assert.deepEqual(of(no, no), ['Blue', 'White']);
+  assert.deepEqual(of(no, is('Yellow')), ['Blue', 'Yellow']);
+  assert.deepEqual(of(no, no, no), ['Blue', 'Yellow', 'White']);
+  assert.deepEqual(of(is('Blue'), no, on('リハビリ')), ['Blue', 'Yellow', 'リハビリ']);
+  assert.deepEqual(of(is('Blue'), is('White'), no), ['Blue', 'White', 'リハビリ']);
+  assert.deepEqual(of(no, no, no, no), ['Blue', 'Yellow', 'White', 'リハビリ']);
+  assert.equal(g.scanTint_([130, 200, 235], gs), 'Blue');
+  assert.equal(g.scanTint_([250, 245, 40], gs), 'Yellow');
+  assert.equal(g.scanTint_([240, 240, 238], gs), '');
+});

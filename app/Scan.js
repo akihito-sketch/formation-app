@@ -135,6 +135,38 @@ function scanGroup_(text, groups) {
   return best;
 }
 
+// 見出しの地の色に近いグループ。白や灰色の地は、手がかりにしない
+function scanTint_(bg, groups) {
+  var max = Math.max(bg[0], bg[1], bg[2]), min = Math.min(bg[0], bg[1], bg[2]), best = '', top = 0.93;
+  if (max - min < 25) return '';
+  var way = function (c) { var hi = Math.max(c[0], c[1], c[2]), d = c.map(function (v) { return hi - v; }), n = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); return n < 15 ? null : d.map(function (v) { return v / n; }); };
+  var a = way(bg);
+  groups.forEach(function (g) {
+    var m = /^#(..)(..)(..)$/.exec(g.color || ''), b = m && way([parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)]);
+    var s = b ? a[0] * b[0] + a[1] * b[1] + a[2] * b[2] : 0;
+    if (s > top) { top = s; best = g.name; }
+  });
+  return best;
+}
+
+// 列ごとのグループを決める。表は左からグループの並び順で、1つの列には1つのグループ。
+// heads は左の列から順に { text: 見出しの文字で分かったグループ, tint: 地の色で分かったグループ }。
+// 見出しの分からない列は並び順で決める。2列だけの表は、1番目と3番目(間のグループがない時期)とみなす
+function scanHeads_(heads, groups) {
+  var names = groups.map(function (g) { return g.name; }), usual = heads.length === 2 && names.length > 2 ? [0, 2] : heads.map(function (h, i) { return i; });
+  var best = null;
+  var walk = function (i, from, score, got) {
+    if (i === heads.length) { if (!best || score > best.score) best = { score: score, got: got }; return; }
+    walk(i + 1, from, score, got.concat(''));   // どのグループでもない列
+    for (var k = from; k < names.length; k++) {
+      var h = heads[i], s = 1 + (h.text ? (h.text === names[k] ? 20 : -20) : 0) + (h.tint ? (h.tint === names[k] ? 6 : -6) : 0) + (usual[i] === k ? 0.5 : 0) + (i === 0 && k === 0 ? 3 : 0);
+      walk(i + 1, k + 1, score + s, got.concat(names[k]));
+    }
+  };
+  walk(0, 0, 0, []);
+  return best.got;
+}
+
 // 枠の地の色と、文字の色が表す学年(青=3、赤=2、緑=1)
 function scanColor_(px, w, c) {
   var r = [], g = [], b = [], x, y, i, m = Math.max(2, Math.round(c.h * 0.12));

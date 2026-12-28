@@ -1549,38 +1549,56 @@ async function readAgain(cells, sheet, w, people, tries, zoom, tell) {
     }
   } finally { await w.setParameters({ tessedit_pageseg_mode: '7' }); }
 }
+// 列の見出し(グループの名前)を読む。列の一番上の枠になければ、そのすぐ上の枠や場所も見る
+async function readHead(sheet, px, cells, col, w) {
+  const first = col[0], cx = first.x + first.w / 2, gap = first.h;
+  const over = cells.filter(c => c.y + c.h / 2 < first.y && c.y > first.y - gap * 3.2 && c.x < cx && c.x + c.w > cx && c.w < first.w * 3).sort((a, b) => b.y - a.y);
+  // 上に枠が見つからなければ、線がつながっていないだけかもしれないので、1段・2段上を枠とみなして読む
+  const spots = [...col.slice(0, 2), ...(over.length ? over : [1, 2].map(k => ({ x: first.x, y: first.y - Math.round(gap * 1.04 * k), w: first.w, h: gap })).filter(q => q.y >= 0))];
+  let tint = '';
+  for (const [i, q] of spots.entries()) {
+    const color = scanColor_(px, sheet.width, q);
+    if (color.ink < .01) continue;
+    // 色だけの判定は、列の一番上か、その上の枠に限る(2段目からは選手の枠で、限定参加の色もある)
+    const t = i !== 1 && scanTint_(color.bg, all.groups);
+    for (const cut of [{}, ...TRIES.map(x => x[0])]) {
+      const text = (await w.recognize(cutCell(sheet, q, color.bg, cut))).data.text.trim(), g = scanGroup_(text, all.groups);
+      if (g) return { text: g, tint: t || '', at: q };
+      if (i === 1 || scanFlat_(text).length > 3 && !t) break;   // 選手の名前らしい枠は、何度も読まない
+    }
+    if (t && !tint && !(i === 0 && over.length)) tint = t;
+  }
+  return { text: '', tint, at: null };
+}
 // known は、読まなくてよい日付(フォルダごと読むときだけ)。その日付なら null を返す
 async function readPhoto(file, known) {
   const sheet = await openSheet(file, SHEET_W), px = sheet.getContext('2d').getImageData(0, 0, sheet.width, sheet.height).data;
   await new Promise(r => setTimeout(r, 30));   // 「読み取り中」を先に出す
-  const cols = scanColumns_(scanCells_(px, sheet.width, sheet.height)), total = cols.reduce((n, c) => n + c.length, 0), out = [];
+  const found = scanCells_(px, sheet.width, sheet.height), cols = scanColumns_(found), total = cols.reduce((n, c) => n + c.length, 0), out = [];
   if (!cols.length || known && (cols.length < 2 || total < 20)) throw new Error('表の枠が見つかりません。明るい所で、表をまっすぐ大きく写してください');
   const w = await getReader(), readCell = async q => {
     const color = scanColor_(px, sheet.width, q), cut = cutCell(sheet, q, color.bg);
     return color.ink < .01 ? null : { ...color, q, cut, text: (await w.recognize(cut)).data.text.trim() };
   };
-  if (known) {
-    // 関係のない写真に時間をかけない。日付もカテゴリ名もなければ、カテゴリ分けの表ではない
-    let named = false;
-    for (const q of cols.flatMap(c => c.slice(0, 2))) { const c = await readCell(q); if (c && scanGroup_(c.text, all.groups)) { named = true; break; } }
-    if (!named) throw new Error('カテゴリ分けの表ではありません');
-  }
+  const heads = [];
+  for (const col of cols) heads.push(await readHead(sheet, px, found, col, w));
+  // 関係のない写真に時間をかけない。グループの見出しが1つもなければ、カテゴリ分けの表ではない
+  if (known && !heads.some(h => h.text)) throw new Error('カテゴリ分けの表ではありません');
   out.when = await readDate(sheet, cols, w);
   if (known && known.has(out.when.date)) return null;
   let done = 0;
-  for (const col of cols) {
-    const cells = [];
-    let group = '';
+  for (const [ci, col] of cols.entries()) {
+    const cells = [], head = heads[ci];
     for (const q of col) {
       if (stopRead) throw new Error('読み取りをやめました');
       say((readAt || '写真') + 'を読み取り中… ' + Math.round(++done / total * 100) + '%');
+      if (head.at && q.y <= head.at.y) continue;   // 見出しと、その上は選手ではない
       const c = await readCell(q);
-      if (!c) continue;
-      const head = cells.length < 2 && scanGroup_(c.text, all.groups);
-      if (head) { group = head; cells.length = 0; } else if (!scanTitle_(c.text)) cells.push(c);
+      if (c && !scanTitle_(c.text)) cells.push(c);
     }
-    if (cells.length) out.push({ group, cells });
+    if (cells.length) out.push({ head, cells });
   }
+  scanHeads_(out.map(c => c.head), all.groups).forEach((g, i) => { out[i].group = g; });
   say((readAt || '写真') + 'の読みにくい所を読み直し中…');
   await readAgain(out.flatMap(c => c.cells), sheet, w, rosterAt(out.when.date), TRIES, 1);
   out.file = file;
@@ -1594,7 +1612,9 @@ async function scanPhoto(input) {
   const folder = input === $('shotDir'), read = [], bad = [];
   let files = [...input.files], other = 0, already = 0;
   input.value = '';
-  if (!files.length || busy) return;
+  if (!files.length) return;
+  for (let i = 0; busy && i < 150; i++) await new Promise(r => setTimeout(r, 200));   // 読み込みや保存の途中なら、終わってから始める
+  if (busy) return say('ほかの処理が終わりません。少し待ってから、もう一度選んでください', true);
   if (folder) {
     files = files.filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|hei[cf])$/i.test(f.name)).sort((a, b) => b.lastModified - a.lastModified);
     if (!files.length) return say('このフォルダに画像がありません', true);
@@ -1694,14 +1714,13 @@ function showScan(cols, date, turn, done) {
   let at = 0;
   const blocks = cols.map((c, ci) => {
     const pink = scanPink_(c.cells), mine = c.cells.map((x, i) => Object.assign(rows[at++], { pink: pink[i] }));
-    // 見出しが読めなければ、写っている選手の多くが今いるカテゴリとみなす
-    const votes = {};
-    mine.filter(r => r.who && !r.ask).forEach(r => { const p = byRow.get(r.who), g = before(p) || groupOf(p); votes[g] = (votes[g] || 0) + 1; });
-    const guess = cols.fixed.groups[ci] || c.group || (Object.entries(votes).sort((a, b) => b[1] - a[1])[0] || [''])[0];
+    const guess = cols.fixed.groups[ci] || c.group;
     const box = el('section'), h = el('h3', (ci + 1) + '列目 ' + mine.length + '人'), sel = el('select'), list = el('div'), asks = el('div'), whole = el('details'), sum = el('summary'), inner = el('div');
     sel.replaceChildren(...options([['*', 'この列は取り込まない'], ...all.groups.map(g => [g.name, g.name + ' にする'])]));
     sel.value = guess === '*' || all.groups.some(g => g.name === guess) ? guess : '*';
     sel.setAttribute('aria-label', (ci + 1) + '列目のカテゴリ');
+    const note = el('p', c.head.text === sel.value ? '' : '見出しを読めなかったので、並び順' + (c.head.tint === sel.value ? 'と色' : '') + 'で決めました。合っているか確かめてください');
+    note.hidden = !note.textContent || sel.value === '*';
     // 名前がほとんど読めない枠は、まだ出ていない選手のうち、文字の色(学年)と前のカテゴリが合う人が1人だけなら入れておく
     mine.forEach((r, i) => {
       if (r.who || r.fixed || !r.ask || !i && !r.near) return;
@@ -1736,7 +1755,7 @@ function showScan(cols, date, turn, done) {
     };
     whole.append(sum, inner); whole.ontoggle = drawWhole;
     sel.onchange = () => { cols.fixed.groups[ci] = sel.value; drawAll(); };
-    box.append(h, sel, asks, list, whole);
+    box.append(h, sel, note, asks, list, whole);
     return { box, draw, sel, changed: () => items().filter(differs).filter(([p]) => !skip.has(p.row)).length, result: () => items().filter(([p]) => !skip.has(p.row)).map(([p, lim]) => ({ ref: ref(p), group: sel.value, limited: lim })) };
   });
   const count = () => {
@@ -1801,7 +1820,7 @@ function showScan(cols, date, turn, done) {
   if (!$('scan').open) $('scan').showModal();
   if (!again) $('scan').scrollTop = 0;
   // まとめて保存の途中でも、日付・列のカテゴリ・名前のどれかがはっきりしない画像は、確かめてもらう
-  if (turn.auto && date && date <= today_() && rows.length && !doubt.length && blocks.every(b => b.sel.value !== '*')) save('save');
+  if (turn.auto && date && date <= today_() && rows.length && !doubt.length && blocks.every(b => b.sel.value !== '*') && cols.every(c => c.head.text || c.head.tint)) save('save');
 }
 
 function drawMove() {
@@ -1840,7 +1859,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 15:05';   // npm run stamp が入れる
+const VERSION = '12/28 15:28';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
