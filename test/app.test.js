@@ -126,6 +126,7 @@ test('GKの選手は、書かれた順によらずGKの枠に入る', () => {
   s = run(['3', '1', '2', '4']);            // 2人いるときは推測の印を付ける
   assert.deepEqual(gk(s.first), ['1', true]);
   assert.deepEqual(gk(run(['3', '4', '5', '6']).first), ['3', true]);
+  assert.deepEqual(gk(run(['3', '4', '99', '6']).first), ['99', true]);   // 名簿にない番号がいれば、その人
 });
 
 test('名簿にない2けたの番号は取り込み、つながった3けたの番号は止める', () => {

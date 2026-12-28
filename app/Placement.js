@@ -45,14 +45,18 @@ function keeper_(map, numbers, players) {
     return players.some(function (p) { return p.number === n && String(p.saved || p.line || '').toUpperCase() === 'GK'; });
   };
   var gks = numbers.filter(isGk), cur = map.GK;
-  if (!gks.length) return;
+  if (!gks.length) {   // 名簿のGKがいない。名簿にない番号の人がいれば、その人を仮に置く。画面では「選手名不明」になる
+    var out = function (n) { return !players.some(function (p) { return p.number === n; }); };
+    isGk = out; gks = numbers.filter(out);
+    if (!gks.length) { if (cur) map.GK = { number: cur.number, guessed: true }; return; }
+  }
   var n = cur && isGk(cur.number) ? cur.number : gks[0];
   var from = Object.keys(map).filter(function (id) { return map[id].number === n; })[0];
   if (!from) return;
   if (from !== 'GK') {
     if (cur) map[from] = { number: cur.number, guessed: true }; else delete map[from];
   }
-  map.GK = { number: n, guessed: gks.length > 1 };
+  map.GK = { number: n, guessed: gks.length > 1 || isGk === out };
 }
 
 function toList_(map, slots) {

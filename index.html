@@ -781,14 +781,17 @@ function draw() {
   drawKits();
   data.slots.forEach(s => {
     const a = cur.find(x => x.slotId === s.id) || { number: '' }, n = a.number;
-    const b = el('button', '', 'p' + (n ? '' : ' empty') + (s.id === 'GK' ? ' keeper' : '') + (isUnknown(n) ? ' unk' : '') + (a.guessed ? ' guess' : '') + (n && n === focusNo() ? ' me' : '') + (isPicked(s.id, n) ? ' sel' : ''));
+    const b = el('button', '', 'p' + (n ? '' : ' empty') + (s.id === 'GK' ? ' keeper' : '') + (a.guessed ? ' guess' : '') + (n && n === focusNo() ? ' me' : '') + (isPicked(s.id, n) ? ' sel' : ''));
+    const noName = isUnknown(n) || (!!n && s.id === 'GK' && a.guessed);   // だれがGKか決められないときも不明にする
+    const ink = noName ? '' : inkOf(n), name = noName ? '選手名不明' : n ? label(n) : s.name;
+    if (noName) b.classList.add('unk');
     const [x, y] = onPitch(s.x, s.y), goals = n ? data.goals.filter(g => g.number === n).length : 0;
     b.style.left = x + '%'; b.style.top = y + '%';
     b.innerHTML = KIT;
-    b.append(el('b', n || '空き'), el('span', n ? label(n) : s.name, n ? inkOf(n) : ''));
+    b.append(el('b', n || '空き'), el('span', name, ink));
     if (goals) b.append(el('em', goals + '点'));
     if (n && subbed.has(n)) b.append(el('em', 'IN', 'in'));
-    b.setAttribute('aria-label', s.name + ' ' + (n ? full(n) + (inkOf(n)[1] ? ' ' + inkOf(n)[1] + '年' : '') : '空き') + (a.guessed ? ' 推測' : '') + (goals ? ' この試合で' + goals + '得点' : '') + (n && subbed.has(n) ? ' 途中から出場' : ''));
+    b.setAttribute('aria-label', s.name + ' ' + (n ? n + ' ' + name + (ink[1] ? ' ' + ink[1] + '年' : '') : '空き') + (a.guessed ? ' 推測' : '') + (goals ? ' この試合で' + goals + '得点' : '') + (n && subbed.has(n) ? ' 途中から出場' : ''));
     b.onclick = () => tap({ slotId: s.id, number: n });
     if (n) b.dataset.no = n;
     $('pitch').append(b);
@@ -1601,7 +1604,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 12:19';   // npm run stamp が入れる
+const VERSION = '12/28 12:26';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
