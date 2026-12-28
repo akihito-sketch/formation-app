@@ -81,6 +81,17 @@ function talkState_(book, t) {
   return { state: more ? 'more' : 'same', id: had.id };
 }
 
+// 注目選手が出ている試合か
+function hasMine_(t, focus) {
+  var year = focus.years[yearOf_(t.date)], mine = year ? year.number : focus.number;
+  return !!mine && numbers_(parseMessage_(t.text), true).indexOf(String(mine)) >= 0;
+}
+
+// 履歴のうち、注目選手が出ていてまだの試合を limit 試合まで登録する。残りがあれば true
+function talkMine_(book, limit) {
+  return talkRows_(book).length ? apiTalk_('', limit, null, true).rest > 0 : false;
+}
+
 // 自動で登録してよいかを、書き込む前に確かめる。{hold: 理由} か {old: 結びつける過去の記録} を返す
 function talkCheck_(book, t, list, focus) {
   if (t.text.indexOf(CUT_) >= 0) return { hold: 'LINEの通知が途中で切れています。「中身を見る・直す」で文を貼ってください' };
@@ -93,18 +104,21 @@ function talkCheck_(book, t, list, focus) {
     if (!p.first.length) return { hold: 'メンバーを読み取れません' };
     buildStages_(p, players, readSlots_(book));
     // 2けたまでは、練習参加生などがいるとみて取り込む。3けたは、番号の間の点が抜けてつながったもの
-    var joined = unknownNumbers_(p, players).filter(function (n) { return n.length > 2; });
+    var joined = unknownNumbers_(p, players).filter(function (n) { return n.length > 2 && !isGuest_(n); });
     if (joined.length) return { hold: '番号がつながっています: ' + joined.join(', ') + '。「中身を見る・直す」で区切ってください' };
-    var bad = p.warnings.filter(function (w) { return !/飛ばしました|引き継ぎました/.test(w); })[0];
+    // 注目選手の試合は、書きまちがいで1、2人ずれていても作り、気になる所は試合情報の画面に出す
+    var lists = p.games.length ? p.games.map(function (g) { return g.list; }) : [p.first].concat(p.second.length ? [p.second] : []);
+    var near = hasMine_(t, focus) && lists.every(function (l) { return l.length >= 9 && l.length <= 12; });
+    var bad = near ? '' : p.warnings.filter(function (w) { return !/飛ばしました|引き継ぎました/.test(w); })[0];
     if (bad) return { hold: bad };
     // 公式戦の番号は若い番号だけになる。別の選手で登録しないよう、人に確かめてもらう
-    if (p.first.concat(p.second).every(function (n) { return Number(n) <= 30; })) return { hold: '公式戦の番号かもしれません' };
+    if (numbers_(p).every(function (n) { return Number(n) <= 30; })) return { hold: '公式戦の番号かもしれません' };
   }
   // 同じ日の過去の記録と二重に数えない。注目選手が出ていない試合は、過去の記録とは別のもの
-  var year = focus.years[yearOf_(t.date)], mine = year ? year.number : focus.number;
-  var all = parseMessage_(t.text);
-  var inside = all.first.concat(all.second); all.subs.forEach(function (s) { inside = inside.concat(s.in); });
-  if (!mine || inside.indexOf(String(mine)) < 0) return {};
+  if (!hasMine_(t, focus)) {
+    // 「○本目」の練習試合は数が多く、すべて入れると起動が遅くなるため、選んだものだけにする
+    return t.state === 'new' && parseMessage_(t.text).games.length ? { hold: '注目する選手が出ていない練習試合です。「試合情報作成」で入れられます' } : {};
+  }
   if (t.state !== 'new' || !book.getSheetByName(SHEETS_.old.name)) return {};
   var ref = function (r) { return { old: { id: '履歴' + r._row, date: r['日付'], title: r['相手'] } }; };
   var like = function (x, y) { var a = nameKey_(x), b = nameKey_(y); return !!a && !!b && (b.indexOf(a) >= 0 || a.indexOf(b) >= 0); };
@@ -237,20 +251,20 @@ function readTalks_(book) {
 function talkNames_(book, t) {
   var by = {}, p = parseMessage_(t.text);
   playersFor_(book, t.date).forEach(function (x) { by[x.number] = x.name; });
-  return [['前半', p.first], ['後半', p.second]].filter(function (x) { return x[1].length; }).map(function (x) {
+  return (p.games.length ? p.games.map(function (g) { return [g.label, g.list]; }) : [['前半', p.first], ['後半', p.second]]).filter(function (x) { return x[1].length; }).map(function (x) {
     return { label: x[0], list: x[1].map(function (n) { return { number: n, name: by[n] || '' }; }) };
   });
 }
 
 // 古い順に limit 試合ずつ登録する。確かでない試合は登録せず、理由を hold に入れて返す
-function apiTalk_(id, limit, dates) {
+function apiTalk_(id, limit, dates, mine) {
   var book = book_(), made = [], added = 0, rest = 0;
   var focus = focus_(book, readPast_(book));
   var list = talkList_(book, id, dates);
   list.slice().reverse().forEach(function (t) {
     if (t.id && t.row['試合ID'] !== t.id && limit) setCell_(sheet_(book, 'talks'), t.row, '試合ID', t.id);
     if (t.skip) { t.hold = t.state === 'new' ? '取り込まない' : ''; if (t.state !== 'same') return; }
-    if (t.state === 'same') return;
+    if (t.state === 'same' || (mine && !hasMine_(t, focus))) return;
     var c = talkCheck_(book, t, list, focus);
     if (c.hold) { t.hold = c.hold; return; }
     if (made.length + added >= (limit || 0)) { rest++; return; }

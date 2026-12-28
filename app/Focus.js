@@ -21,6 +21,7 @@ function minutesBetween_(a, b) {
 
 // slots は {first, second, after} の枠名。その区分がないときは undefined、出ていないときは ''。
 function appearance_(parsed, slots, number, half) {
+  if (parsed.games.length) return gamesPlayed_(parsed, slots, number, half);
   var events = [];
   parsed.subs.forEach(function (s) {
     if (s.out.indexOf(number) >= 0) events.push({ type: 'OUT', time: s.time, half: s.half });
@@ -35,7 +36,42 @@ function appearance_(parsed, slots, number, half) {
   } else if (played) status = '途中出場';
 
   var parts = played ? playedMinutes_(parsed, slots, events, half) : null;
-  return { status: status, played: played, events: events, minutes: parts && parts[0] + parts[1], parts: parts };
+  return { status: status, played: played, started: !!slots.first, events: events, minutes: parts && parts[0] + parts[1], parts: parts };
+}
+
+// 「○本目」の試合。出た本ごとに時間を足す。長さの分からない本は、同じ日のほかの本の平均とみる
+function gamesPlayed_(parsed, slots, number, half) {
+  var len = function (g) { var n = minutesBetween_(g.at, g.endAt); return n >= 10 && n <= 60 ? n : null; };
+  var known = parsed.games.map(len).filter(Boolean);
+  var usual = half || (known.length ? Math.round(known.reduce(function (a, b) { return a + b; }, 0) / known.length) : null);
+  var events = [], parts = [], names = [], starts = 0;
+  parsed.games.forEach(function (g) {
+    var mine = [];
+    parsed.subs.forEach(function (s) {
+      if (s.half !== g.key) return;
+      if (s.out.indexOf(number) >= 0) mine.push({ type: 'OUT', time: s.time, half: s.half });
+      if (s.in.indexOf(number) >= 0) mine.push({ type: 'IN', time: s.time, half: s.half });
+    });
+    var on = !!slots[g.key];
+    if (on) starts++;
+    if (!on && !mine.length && !slots[g.key + 'a']) return;
+    events = events.concat(mine);
+    names.push(g.label);
+    var all = half || len(g) || usual, total = 0, from = 0;
+    if (all === null) { parts.push(null); return; }
+    mine.forEach(function (e) {
+      var at = Math.min(all, minutesBetween_(g.at, e.time) || 0);
+      if (e.type === 'OUT' && on) { total += at - from; on = false; }
+      if (e.type === 'IN' && !on) { from = at; on = true; }
+    });
+    parts.push(total + (on ? all - from : 0));
+  });
+  var played = names.length > 0, sure = played && parts.indexOf(null) < 0;
+  var full = starts === parsed.games.length && !events.some(function (e) { return e.type === 'OUT'; });
+  return {
+    status: !played ? '出場なし' : full ? 'フル出場' : starts ? '出場' : '途中出場', played: played, started: !!slots[parsed.games[0].key], events: events,
+    minutes: sure ? parts.reduce(function (a, b) { return a + b; }, 0) : null, parts: sure ? parts : null, partNames: names
+  };
 }
 
 // 前半と後半の長さ。half(手で入れた長さ)がなければ連絡の時刻から出す。分からなければ null
@@ -93,10 +129,11 @@ function focus_(book, past) {
   var numberIn = function (m) { var p = personIn(m); return p ? p.number : ''; };
   var names = {};
   readSlots_(book).forEach(function (s) { names[s.id] = s.name; });
-  var lineups = {};
+  var lineups = {}, keyOf = {};
+  Object.keys(STAGE_NAMES_).forEach(function (k) { keyOf[STAGE_NAMES_[k]] = k; });
   rows_(book, 'lineups').forEach(function (r) {
     var m = lineups[r['試合ID']] = lineups[r['試合ID']] || {};
-    var key = Object.keys(STAGE_NAMES_).filter(function (k) { return STAGE_NAMES_[k] === r['区分']; })[0];
+    var key = keyOf[r['区分']];
     if (!key) return;
     if (m[key] === undefined) m[key] = {};
     if (num_(r['背番号'])) (m[key] = m[key] || {})[num_(r['背番号'])] = names[r['枠ID']] || r['枠ID'];
@@ -112,11 +149,11 @@ function focus_(book, past) {
       var r = records.filter(mine)[0] || {};
       var a = appearance_(parseMessage_(m.readable), slots, number, Number(r['ハーフの長さ']) || 0);
       var out = r['出場時間'] !== '' && r['出場時間'] !== undefined && Number(r['出場時間']) === 0;   // 0分と書いた試合は、番号があっても本人は出ていない
-      if (out) { slots = {}; a = { status: '出場なし', played: false, events: [], minutes: null, parts: null }; }
+      if (out) { slots = {}; a = { status: '出場なし', played: false, started: false, events: [], minutes: null, parts: null }; }
       return {
         id: m.id, number: number, grade: String(gradeOf_(personIn(m).grade) || ''), date: m.date, title: m.title, opponent: m.opponent, category: category_(m.title + ' ' + m.opponent, true) || category_(headText_(m.readable), true),
-        slots: slots, status: a.status, played: a.played, started: !!slots.first, full: a.status === 'フル出場', events: a.events,
-        minutes: r['出場時間'] ? Number(r['出場時間']) : a.minutes, estimated: !r['出場時間'], parts: r['出場時間'] ? null : a.parts,
+        slots: slots, status: a.status, played: a.played, started: a.started, full: a.status === 'フル出場', events: a.events,
+        minutes: r['出場時間'] ? Number(r['出場時間']) : a.minutes, estimated: !r['出場時間'], parts: r['出場時間'] ? null : a.parts, partNames: a.partNames,
         goals: out ? 0 : goals.filter(mine).length,
         half: r['ハーフの長さ'] || '', fixedMinutes: r['出場時間'] || '', assists: r['アシスト'] || '',
         rating: r['評価'] || '', good: r['良かったところ'] || '', next: r['次の課題'] || ''

@@ -108,6 +108,8 @@ function translate_(text, players, opts) {
 
     var goal = body.match(/^(.*?)(?:得点|ゴール)(?:者)?(.*)$/);
     if (goal) {
+      // 「得点28 CKからヘッド」は番号だけを使う。オウンゴールや、だれか分からない得点は選手に付けない
+      if (/オウンゴール|得点じゃない/.test(body) || /^[\s:]*(不明|練習|体験|\(?\?)/.test(goal[2]) || (!opts.official && /^[\s:.]*\d{1,2}(?![\d.]|\s*\.)/.test(goal[2]))) return raw;
       var clean = function (s) { return s.split(/アシスト/)[0].replace(/\d{1,2}\s*[-‐−–ー]\s*\d{1,2}/g, ' '); };
       var after = tokens(clean(goal[2]));
       var ga = after.filter(function (t) { return t.known; });
@@ -121,7 +123,7 @@ function translate_(text, players, opts) {
     if (/前半終了|ハーフタイム|試合終了|後半終了/.test(body)) return raw;
 
     // 見出しのあとに続くメンバー。「vs」の相手の名前は読み替えない
-    var lead = body.match(/^(.*?(?:前半|後半)(?:開始|スタメン|メンバー)?)\s*(.*)$/) || body.match(/^(.*?(?:vs\.?|対)\s*\S+)\s*(.*)$/i);
+    var lead = body.match(/^(.*?(?:前半|後半|[1-9]本目)(?:開始|スタメン|メンバー)?)\s*(.*)$/) || body.match(/^(.*?(?:vs\.?|対)\s*\S+)\s*(.*)$/i);
     var rest = lead ? lead[2] : body;
     var list = tokens(rest);
     if (!list.length) return raw;

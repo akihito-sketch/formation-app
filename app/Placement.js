@@ -13,7 +13,16 @@ function slotsFor_(position, slots) {
 function placer_(players, slots) {
   var byNumber = {};
   players.forEach(function (p) { byNumber[p.number] = p; });
+  var at = {};
+  slots.forEach(function (s) { at[s.id] = s; });
   return {
+    // 空いている枠のうち、本来の位置にいちばん近い枠
+    near: function (n, free) {
+      var home = at[this.saved(n)[0] || this.basic(n)[0]];
+      if (!home || home.id === 'GK') return free[0];
+      var far = function (id) { var dx = at[id].x - home.x, dy = at[id].y - home.y; return dx * dx + dy * dy; };
+      return free.filter(function (id) { return id !== 'GK'; }).sort(function (a, b) { return far(a) - far(b); })[0] || free[0];
+    },
     saved: function (n) { return byNumber[n] ? slotsFor_(byNumber[n].saved, slots) : []; },
     basic: function (n) { return byNumber[n] ? slotsFor_(byNumber[n].basic, slots) : []; }
   };
@@ -32,9 +41,19 @@ function fill_(numbers, free, map, pos) {
       return false;
     });
   });
+  // GKの枠には、位置の分からない人を先に当てる。いなければ最後に回し、フィールドの選手がGKに見えないようにする
+  var known = function (n) { return pos.saved(n).length || pos.basic(n).length; };
+  var gk = free.indexOf('GK'), who = rest.filter(function (n) { return !known(n); })[0];
+  if (gk >= 0) {
+    free.splice(gk, 1);
+    if (who) { map.GK = { number: who, guessed: true }; rest.splice(rest.indexOf(who), 1); }
+    else free.push('GK');
+  }
   return rest.filter(function (n) {
     if (!free.length) return true;
-    map[free.shift()] = { number: n, guessed: true };
+    var id = pos.near(n, free);
+    free.splice(free.indexOf(id), 1);
+    map[id] = { number: n, guessed: true };
     return false;
   });
 }
@@ -50,7 +69,7 @@ function keeper_(map, numbers, players) {
     isGk = out; gks = numbers.filter(out);
     if (!gks.length) { if (cur) map.GK = { number: cur.number, guessed: true }; return; }
   }
-  var n = cur && isGk(cur.number) ? cur.number : gks[0];
+  var n = gks.indexOf(String(GUEST_)) >= 0 ? String(GUEST_) : cur && isGk(cur.number) ? cur.number : gks[0];
   var from = Object.keys(map).filter(function (id) { return map[id].number === n; })[0];
   if (!from) return;
   if (from !== 'GK') {
@@ -86,7 +105,12 @@ function carryOver_(prev, numbers, outOrder, players, slots) {
     .concat(slots.map(function (s) { return s.id; })))
     .filter(function (id) { return id && !map[id]; });
   var added = numbers.filter(function (n) { return !slotOf[n]; });
-  fill_(added, free, map, placer_(players, slots));
+  var pos = placer_(players, slots);
+  // 下がった人が書かれていないと枠が足りない。入った人を、本来の位置にいた人と仮に替える
+  fill_(added, free, map, pos).forEach(function (n) {
+    var ids = Object.keys(map).filter(function (id) { return added.indexOf(map[id].number) < 0; });
+    if (ids.length) map[pos.near(n, ids)] = { number: n, guessed: true };
+  });
   keeper_(map, numbers, players);
   return toList_(map, slots);
 }
@@ -95,10 +119,32 @@ function onField_(list) {
   return list.filter(function (a) { return a.number; }).map(function (a) { return a.number; });
 }
 
+// inとoutが別の連絡で届いた交代を、人数が合うところまで1つにまとめる
+function pairSubs_(subs) {
+  var out = [], cur = null;
+  subs.forEach(function (s) {
+    cur = !cur ? { in: s.in, out: s.out } : {
+      in: cur.in.filter(function (n) { return s.out.indexOf(n) < 0; }).concat(s.in),
+      out: cur.out.filter(function (n) { return s.in.indexOf(n) < 0; }).concat(s.out)
+    };
+    if (cur.in.length === cur.out.length) { out.push(cur); cur = null; }
+  });
+  return cur ? out.concat(cur) : out;
+}
+
 function buildStages_(parsed, players, slots) {
+  if (parsed.games && parsed.games.length) {   // 本ごとの図と、その本の中で交代があったときの図
+    var out = {}, last = null;
+    parsed.games.forEach(function (g) {
+      var subs = parsed.subs.filter(function (s) { return s.half === g.key; });
+      last = out[g.key] = last && g.same ? carryOver_(last, g.list, [], players, slots) : placeFirst_(g.list, players, slots);
+      if (subs.length) last = out[g.key + 'a'] = pairSubs_(subs).reduce(function (cur, s) { return carryOver_(cur, applySub_(onField_(cur), s), s.out, players, slots); }, last);
+    });
+    return out;
+  }
   var stages = { first: placeFirst_(parsed.first, players, slots) };
   var run = function (from, half) {
-    return parsed.subs.filter(function (s) { return s.half === half; }).reduce(function (cur, s) {
+    return pairSubs_(parsed.subs.filter(function (s) { return s.half === half; })).reduce(function (cur, s) {
       return carryOver_(cur, applySub_(onField_(cur), s), s.out, players, slots);
     }, from);
   };

@@ -18,7 +18,7 @@ function apiTable_() {
 
 // 足りないシートと列を作る。あるデータは変えない。
 // 読み取り方が良くなったときは、登録済みの試合も1回だけ読み直す。残りがあれば true を返す
-var READ_VERSION_ = '2';
+var READ_VERSION_ = '3';
 function apiInit_() {
   var book = book_();
   ensureSheets_(book);
@@ -31,6 +31,7 @@ function apiInit_() {
     ids.push(m.id);
     if (reread_(book, m)) n++;
   });
+  if (!rest) rest = talkMine_(book, 6);
   saveSetting_('READ', READ_VERSION_ + '|' + (rest ? ids.join(',') : '*'));
   return rest;
 }
@@ -115,7 +116,7 @@ function view_(book, matchId) {
   var players = playersFor_(book, match.date);
   var slots = readSlots_(book);
   var parsed = parseMessage_(match.readable);
-  var unknown = unknownNumbers_(parsed, players);
+  var unknown = unknownNumbers_(parsed, players).filter(function (n) { return !isGuest_(n); });
   if (unknown.length) parsed.warnings.push('名簿にない番号があります: ' + unknown.join(', ') + '(練習参加生など。「選手名不明」と黒で表示)');
 
   var saved = lineupRows_(book, matchId);
@@ -230,8 +231,14 @@ function apiCreate_(text, date, opts) {
     }
     var lineup = [];
     Object.keys(stages).forEach(function (key) {
-      var was = before.filter(function (r) { return r['区分'] === STAGE_NAMES_[key]; });
       var who = function (l) { return l.map(function (x) { return x.number || ''; }).sort().join(); };
+      var was = before.filter(function (r) { return r['区分'] === STAGE_NAMES_[key]; });
+      // 「前半」だった図が「1本目」に変わるときも、同じ顔ぶれなら配置を引き継ぐ
+      if (!was.length) Object.keys(STAGE_NAMES_).some(function (k) {
+        var rows = before.filter(function (r) { return r['区分'] === STAGE_NAMES_[k]; });
+        if (rows.length && who(rows.map(function (r) { return { number: num_(r['背番号']) }; })) === who(stages[key])) was = rows;
+        return was.length;
+      });
       var kept = was.map(function (r) { return { slotId: r['枠ID'], number: num_(r['背番号']), guessed: r['推測'] === '推測' }; });
       (kept.length && who(kept) === who(stages[key]) ? kept : stages[key]).forEach(function (a) {
         lineup.push([id, STAGE_NAMES_[key], a.slotId, a.number, a.guessed ? '推測' : '']);

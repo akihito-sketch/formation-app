@@ -904,3 +904,40 @@ test('出場時間を0にした試合は、番号があっても出場に数え�
   g.call('apiSaveRecord', id, '58', {});
   assert.deepEqual(get(), was);
 });
+
+const TRM = '10:00 連絡者 TRM vs見本高\n1本目\n80.33.42.34.48.39.18.43.96.75.練習生\n10:25 連絡者 1本目終了 1-0\n10:30 連絡者 2本目\n80 58 33 42 34 48 39 18\n43 96 75\n10:45 連絡者 得点 58\n10:50 連絡者 out 58\nin 71\n11:00 連絡者 2本目終了\n11:05 連絡者 3本目\n交代なし\n11:15 連絡者 IN 58\n11:16 連絡者 OUT 43\n11:35 連絡者 終了';
+
+test('○本目と続く練習試合は、本ごとの図になる', () => {
+  const g = app(), p = g.parseMessage_(TRM), on = (v, k) => v.stages[k].map(a => a.number);
+  assert.deepEqual([p.title, p.opponent, p.games.map(x => x.label + x.list.length).join()], ['TRM', '見本高', '1本目11,2本目11,3本目11']);
+  const v = g.call('apiCreate', TRM, '2026-12-20');
+  assert.deepEqual(Object.keys(v.stages), ['g1', 'g2', 'g2a', 'g3', 'g3a']);
+  assert.ok(on(v, 'g2').includes('58') && !on(v, 'g2a').includes('58') && !on(v, 'g3').includes('58') && on(v, 'g3a').includes('58'));
+  assert.ok(on(v, 'g1').includes('901'));   // 練習生は仮の番号
+  assert.ok(!v.warnings.some(w => /901|つながって/.test(w)));
+  const m = g.call('apiSetFocus', '58').focus.matches[0];
+  assert.deepEqual([m.status, m.started, m.goals, m.minutes, m.parts.join(), m.partNames.join()], ['出場', false, 1, 40, '20,20', '2本目,3本目']);
+  const a = v.stages.g3a.filter(x => x.number);
+  assert.equal(g.call('apiSwap', v.match.id, 'g3a', a[0], a[1]).stages.g3a.find(x => x.slotId === a[0].slotId).number, a[1].number);
+  assert.deepEqual(g.parseMessage_('10:00 A TRM vs見本高 2本目\n80.33.42.34.48.39.18.43.96.75.58').games.length, 0);   // 1本だけなら今までどおり
+});
+
+test('番号の訂正と、矢印の交代を読む', () => {
+  const g = app(), L = '80.33.42.34.48.39.18.43.96.75.58';
+  assert.ok(g.parseMessage_('10:00 A vs見本高\n' + L + '\n10:03 A 58ではなく71').first.includes('71'));
+  assert.ok(g.parseMessage_('10:00 A vs見本高\n' + L + '\n10:03 A 訂正 58→71').first.includes('71'));
+  const p = g.parseMessage_('10:00 A vs見本高\n' + L + '\n10:03 A 交代58→71');
+  assert.deepEqual([p.first.includes('58'), p.subs[0].in.join(), p.subs[0].out.join()], [true, '71', '58']);
+});
+
+test('LINEの履歴のうち、注目選手が出ている試合は起動時に作られる。出ていない○本目の試合は止めておく', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  g.call('apiTalkAdd', '[LINE] 見本の会のトーク履歴\n保存日時：2026/12/26 10:00\n\n2026/12/20(日)\n' + TRM + '\n2026/12/21(月)\n' + TRM.replace(/58/g, '92').replace('見本高', '別の高'), '見本');
+  g.sheets['設定'].v = g.sheets['設定'].v.filter(r => r[0] !== 'READ');
+  while (g.call('apiInit'));
+  const ms = g.call('apiLoad').matches;
+  assert.deepEqual(ms.map(m => m.opponent), ['見本高']);
+  while (g.call('apiInit'));
+  assert.equal(g.call('apiLoad').matches.length, 1);
+});
