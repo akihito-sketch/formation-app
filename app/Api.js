@@ -116,7 +116,7 @@ function view_(book, matchId) {
   var slots = readSlots_(book);
   var parsed = parseMessage_(match.readable);
   var unknown = unknownNumbers_(parsed, players);
-  if (unknown.length) parsed.warnings.push('名簿にない番号があります: ' + unknown.join(', '));
+  if (unknown.length) parsed.warnings.push('名簿にない番号があります: ' + unknown.join(', ') + '(練習参加生など。「選手名不明」と黒で表示)');
 
   var saved = lineupRows_(book, matchId);
   var stages = {};

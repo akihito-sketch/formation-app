@@ -128,6 +128,21 @@ test('GKの選手は、書かれた順によらずGKの枠に入る', () => {
   assert.deepEqual(gk(run(['3', '4', '5', '6']).first), ['3', true]);
 });
 
+test('名簿にない2けたの番号は取り込み、つながった3けたの番号は止める', () => {
+  const go = no => {
+    const g = app(), nums = ['80', '58', '33', '42', '34', '48', '39', '18', '43', '96', no];
+    const id = g.call('apiTalkAdd', '[LINE] 見本の会のトーク履歴\n保存日時：2026/12/26 10:00\n\n2026/12/20(日)\n10:00\t連絡者\t"TRM vs見本高\n' + nums.join('.') + '"\n10:40\t連絡者\t前半終了 0-0\n', '見本');
+    const r = g.call('apiTalk', id, 8);
+    return [r.made.length, r.list[0].hold || '', r.made[0] && g.call('apiOpen', r.made[0])];
+  };
+  const [n, hold, v] = go('73');
+  assert.deepEqual([n, hold], [1, '']);
+  assert.ok(v.stages.first.some(a => a.number === '73'));
+  assert.match(v.warnings.join(), /名簿にない番号があります: 73/);
+  assert.match(go('730')[1], /番号がつながっています: 730/);
+  assert.equal(go('730')[0], 0);
+});
+
 const NAMES = '名前,区分,グループ\n見本 甲,GK,Blue\n見本 乙,DF,White\n';
 const numbersOnly = () => { const g = load(); g.setup(); g.call('apiImportCsv', '背番号,基本ポジション\n80,GK\n58,左SB\n'); return g; };
 

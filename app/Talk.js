@@ -92,7 +92,9 @@ function talkCheck_(book, t, list, focus) {
     var p = parseMessage_(r.text);
     if (!p.first.length) return { hold: 'メンバーを読み取れません' };
     buildStages_(p, players, readSlots_(book));
-    if (unknownNumbers_(p, players).length) return { hold: '名簿にない番号があります' };
+    // 2けたまでは、練習参加生などがいるとみて取り込む。3けたは、番号の間の点が抜けてつながったもの
+    var joined = unknownNumbers_(p, players).filter(function (n) { return n.length > 2; });
+    if (joined.length) return { hold: '番号がつながっています: ' + joined.join(', ') + '。「中身を見る・直す」で区切ってください' };
     var bad = p.warnings.filter(function (w) { return !/飛ばしました|引き継ぎました/.test(w); })[0];
     if (bad) return { hold: bad };
     // 公式戦の番号は若い番号だけになる。別の選手で登録しないよう、人に確かめてもらう

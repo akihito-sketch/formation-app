@@ -53,6 +53,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .p span { position:relative; display:inline-block; max-width:100%; padding:2px 7px; border-radius:5px; background:#fff; color:var(--ink); font-size:12px; font-weight:700; overflow-wrap:anywhere; }
 .kit青 .p:not(.empty) .kit { fill:#1f5fe0; } .kit青 .p:not(.empty):not(.keeper) b { color:#fff; } .kitピンク .p:not(.empty) .kit { fill:#e6257c; } .kitピンク .p:not(.empty):not(.keeper) b { color:#fff; }
 #pitch .p.keeper:not(.empty) .kit { fill:#b8ee2f; }
+#pitch .p.unk:not(.empty) .kit { fill:#111; } #pitch .p.unk:not(.empty) .trim { stroke:#fff; stroke-opacity:.6; } #pitch .p.unk:not(.empty) b { color:#fff; }
 .seg .g3,#plist h3.g3,.p span.g3,.ink .g3,#bench .g3,.g3 .nm { color:#1746c7 !important; } .seg .g2,#plist h3.g2,.p span.g2,.ink .g2,#bench .g2,.g2 .nm { color:#bd1515 !important; } .seg .g1,#plist h3.g1,.p span.g1,.ink .g1,#bench .g1,.g1 .nm { color:#08702f !important; }
 .key.lim { border:1px solid #b99ab9; } .ink { display:flex; gap:12px; font-size:13px; font-weight:700; } #boardBox .ink { padding:10px 16px 0; } #boardBox .ink span { background:#fff; border-radius:5px; padding:0 8px; }
 .shot { position:relative; display:grid; place-items:center; min-height:48px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; } .shot input { position:absolute; inset:0; opacity:0; cursor:pointer; } .shot:focus-within { outline:3px solid #2b7de9; }
@@ -506,11 +507,12 @@ function shortName(p) {
 }
 function label(n) {
   const p = data.players.find(x => x.number === n);
-  if (!p) return '名簿なし';
+  if (!p) return '選手名不明';
   const g = gradeOf(p);
   return shortName(p) + (g ? '①②③'[g - 1] : '');
 }
 const full = n => n + ' ' + label(n);
+const isUnknown = n => !!n && !data.players.some(p => p.number === n);   // 練習参加生など、名簿にいない番号
 function list(id, items, none) {
   $(id).replaceChildren(...(items.length ? items : [none]).filter(Boolean).map(t => el('li', t)));
 }
@@ -606,7 +608,7 @@ function talkCard(t) {
   x.append(el('summary', '中身を見る・直す'), el('b', 'LINEの文(直せます)'), text);
   for (const n of t.names) {
     const u = el('ul');
-    u.append(...n.list.map(q => el('li', q.number + ' ' + (q.name || '名簿にない番号'), q.name ? '' : 'none')));
+    u.append(...n.list.map(q => el('li', q.number + ' ' + (q.name || '選手名不明'), q.name ? '' : 'none')));
     x.append(el('b', 'いつもの背番号だと(' + n.label + n.list.length + '人)'), u);
   }
   x.append(run(t.id ? 'この内容で登録し直す' : 'この内容で図にする', make));
@@ -779,7 +781,7 @@ function draw() {
   drawKits();
   data.slots.forEach(s => {
     const a = cur.find(x => x.slotId === s.id) || { number: '' }, n = a.number;
-    const b = el('button', '', 'p' + (n ? '' : ' empty') + (s.id === 'GK' ? ' keeper' : '') + (a.guessed ? ' guess' : '') + (n && n === focusNo() ? ' me' : '') + (isPicked(s.id, n) ? ' sel' : ''));
+    const b = el('button', '', 'p' + (n ? '' : ' empty') + (s.id === 'GK' ? ' keeper' : '') + (isUnknown(n) ? ' unk' : '') + (a.guessed ? ' guess' : '') + (n && n === focusNo() ? ' me' : '') + (isPicked(s.id, n) ? ' sel' : ''));
     const [x, y] = onPitch(s.x, s.y), goals = n ? data.goals.filter(g => g.number === n).length : 0;
     b.style.left = x + '%'; b.style.top = y + '%';
     b.innerHTML = KIT;
@@ -794,9 +796,10 @@ function draw() {
   glide(before);
 
   const on = new Set(cur.map(a => a.number));
-  const known = data.players.map(p => p.number);
+  // 控えに移した名簿にない番号も、戻せるように出す
+  const known = [...new Set([...data.players.map(p => p.number), ...Object.values(data.stages).flat().map(a => a.number).filter(isUnknown)])];
   $('bench').replaceChildren(...known.filter(n => !on.has(n)).sort((a, b) => a - b).map(n => {
-    const b = el('button', full(n), inkOf(n) + (isPicked('', n) ? ' sel' : ''));
+    const b = el('button', full(n), (isUnknown(n) ? 'unk' : inkOf(n)) + (isPicked('', n) ? ' sel' : ''));
     b.onclick = () => tap({ slotId: '', number: n });
     return b;
   }));
@@ -1598,7 +1601,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 12:16';   // npm run stamp が入れる
+const VERSION = '12/28 12:19';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
