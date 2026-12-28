@@ -43,7 +43,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #title small { display:block; font-size:13px; font-weight:500; color:#ffd9e7; } #title i { font-style:normal; font-size:13px; font-weight:700; margin-left:8px; padding:2px 10px; border-radius:99px; background:#ffffff1f; white-space:nowrap; vertical-align:2px; }
 #boardBox .tabs { margin:12px 16px; padding:3px; gap:3px; border-radius:10px; background:#ffffff14; }
 #boardBox .tabs:has(.no) { flex-wrap:wrap; } #boardBox .tabs .no, #boardBox .tabs .later { flex:1 0 22%; white-space:nowrap; } #boardBox .tabs .later { font-size:13px; }
-#boardBox .tabs button { background:transparent; border:0; border-radius:8px; color:#ffe3ee; font-weight:700; } #boardBox .tabs [aria-pressed=true] { background:#fff; color:#2b1a22; }
+#boardBox .tabs button { background:transparent; border:0; border-radius:8px; color:#ffe3ee; font-weight:700; } #boardBox .tabs [aria-pressed=true] { background:#fff; color:#2b1a22; } #boardBox .tabs .mine { color:#ffe600; } #boardBox .tabs .mine[aria-pressed=true] { background:#ffe600; color:#2b1a22; }
 #back { border:0; background:none; padding:8px 0; color:var(--go); font-weight:700; }
 #pitch { position:relative; width:100%; aspect-ratio:3/4.2; overflow:hidden; background:#c4256a; }
 #pitch .grass { position:absolute; inset:0; width:100%; height:100%; }
@@ -708,10 +708,12 @@ function newBox(on, old) {
 }
 $('newText').onclick = () => { newBox($('newBox').hidden || !!newOld); if (!$('newBox').hidden) $('text').focus(); };
 
+// 「○本目」の試合で、注目選手が出ている図か
+const mineIn = k => /^g/.test(k) && !!focusNo() && (data.stages[k] || []).some(a => a.number === focusNo());
 function show(d, keepStage) {
   data = d;
   picked = null;
-  if (!keepStage || !d.stages[stage]) stage = Object.keys(STAGES).find(k => d.stages[k]) || 'first';
+  if (!keepStage || !d.stages[stage]) stage = Object.keys(STAGES).find(mineIn) || Object.keys(STAGES).find(k => d.stages[k]) || 'first';
   detail(true);
   draw();
 }
@@ -768,7 +770,8 @@ function draw() {
   list('warn', data.warnings);
   $('tabs').replaceChildren(...Object.keys(STAGES).filter(k => data.stages[k] || (!data.stages.g1 && !/^g/.test(k) && !Object.keys(data.stages).some(x => /^g/.test(x)))).map(k => {
     const b = el('button', STAGES[k].replace(/^\d本目 /, ''));
-    if (/^g/.test(k)) b.className = /a$/.test(k) ? 'later' : 'no';
+    if (/^g/.test(k)) b.className = (/a$/.test(k) ? 'later' : 'no') + (mineIn(k) ? ' mine' : '');
+    if (mineIn(k)) b.setAttribute('aria-label', STAGES[k] + ' 注目選手が出場');
     b.disabled = !data.stages[k];
     b.setAttribute('aria-pressed', k === stage);
     b.onclick = () => { stage = k; unpick(); draw(); };
@@ -1612,7 +1615,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 12:52';   // npm run stamp が入れる
+const VERSION = '12/28 12:59';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
