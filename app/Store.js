@@ -9,7 +9,9 @@ var SHEETS_ = {
   old: { name: '出場履歴', head: ['選手ID', '名前', '学年', '日付', '相手', '出場時間帯', 'ポジション', '記録'], extra: ['チーム', '試合ID', '試合カテゴリ'] },
   settings: { name: '設定', head: ['項目', '値'] },
   slots: { name: '配置枠', head: ['枠ID', '表示名', '横位置', '縦位置'] },
-  matches: { name: '試合', head: ['試合ID', '日付', '大会/TRM', '相手', '前半スコア', '元の文面'], extra: ['読み替えた文面', 'ユニフォーム'] },
+  matches: { name: '試合', head: ['試合ID', '日付', '大会/TRM', '相手', '前半スコア', '元の文面'], extra: ['読み替えた文面', 'ユニフォーム', '番号表'] },
+  cups: { name: '大会', head: ['大会ID', '大会名', '開始日', '終了日'] },
+  cupNos: { name: '大会の背番号', head: ['大会ID', '大会の番号', '背番号', '名前'] },
   readings: { name: '読み替え', head: ['試合ID', '元の表記', '背番号'] },
   lineups: { name: '配置', head: ['試合ID', '区分', '枠ID', '背番号', '推測'] },
   goals: { name: '得点', head: ['試合ID', '時刻', '背番号'] },
@@ -135,7 +137,8 @@ function readMatches_(book) {
       id: r['試合ID'], date: r['日付'], title: cleanTitle_(r['大会/TRM'], r['元の文面']), opponent: r['相手'],
       halfScore: r['前半スコア'], text: r['元の文面'],
       readable: r['読み替えた文面'] || r['元の文面'],
-      kit: KITS_.indexOf(r['ユニフォーム']) < 0 ? KITS_[0] : r['ユニフォーム']
+      kit: KITS_.indexOf(r['ユニフォーム']) < 0 ? KITS_[0] : r['ユニフォーム'],
+      cup: r['番号表'] || ''   // 大会の番号で読んだ試合の大会ID
     };
   });
 }

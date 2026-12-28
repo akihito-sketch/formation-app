@@ -82,9 +82,10 @@ function talkState_(book, t) {
 }
 
 // 注目選手が出ている試合か
-function hasMine_(t, focus) {
+function hasMine_(book, t, focus) {
   var year = focus.years[yearOf_(t.date)], mine = year ? year.number : focus.number;
-  return !!mine && numbers_(parseMessage_(t.text), true).indexOf(String(mine)) >= 0;
+  var cup = mine && cupFor_(book, t.date, t.text), map = cup && cup.map;
+  return !!mine && numbers_(parseMessage_(t.text), true).some(function (n) { return (map ? map[n] : n) === String(mine); });
 }
 
 // 履歴のうち、注目選手が出ていてまだの試合を limit 試合まで登録する。残りがあれば true
@@ -98,8 +99,10 @@ function talkCheck_(book, t, list, focus) {
   var players = playersFor_(book, t.date);
   if (t.state !== 'more') {
     if (!t.opponent && !t.title) return { hold: '相手が書かれていません' };
-    var r = translate_(t.text, players, { memory: readMemory_(book, readMatches_(book), t.date) });
-    if (r.need.length) return { hold: '名簿だけでは決められない名前があります' };
+    var cup = cupFor_(book, t.date, t.text);
+    if (cup && cup.many) return { hold: cupMany_(cup.many) };
+    var r = translate_(t.text, players, { official: !!cup, map: cup ? cupKeys_(cup.map) : {}, memory: readMemory_(book, readMatches_(book), t.date) });
+    if (r.need.length) return { hold: cup ? '大会の番号にない番号や、決められない名前があります' : '名簿だけでは決められない名前があります' };
     var p = parseMessage_(r.text);
     if (!p.first.length) return { hold: 'メンバーを読み取れません' };
     buildStages_(p, players, readSlots_(book));
@@ -108,14 +111,14 @@ function talkCheck_(book, t, list, focus) {
     if (joined.length) return { hold: '番号がつながっています: ' + joined.join(', ') + '。「中身を見る・直す」で区切ってください' };
     // 注目選手の試合は、書きまちがいで1、2人ずれていても作り、気になる所は試合情報の画面に出す
     var lists = p.games.length ? p.games.map(function (g) { return g.list; }) : [p.first].concat(p.second.length ? [p.second] : []);
-    var near = hasMine_(t, focus) && lists.every(function (l) { return l.length >= 9 && l.length <= 12; });
+    var near = hasMine_(book, t, focus) && lists.every(function (l) { return l.length >= 9 && l.length <= 12; });
     var bad = near ? '' : p.warnings.filter(function (w) { return !/飛ばしました|引き継ぎました/.test(w); })[0];
     if (bad) return { hold: bad };
     // 公式戦の番号は若い番号だけになる。別の選手で登録しないよう、人に確かめてもらう
-    if (numbers_(p).every(function (n) { return Number(n) <= 30; })) return { hold: '公式戦の番号かもしれません' };
+    if (!cup && numbers_(p).every(function (n) { return Number(n) <= 30; })) return { hold: '公式戦の番号かもしれません' };
   }
   // 同じ日の過去の記録と二重に数えない。注目選手が出ていない試合は、過去の記録とは別のもの
-  if (!hasMine_(t, focus)) {
+  if (!hasMine_(book, t, focus)) {
     // 「○本目」の練習試合は数が多く、すべて入れると起動が遅くなるため、選んだものだけにする
     return t.state === 'new' && parseMessage_(t.text).games.length ? { hold: '注目する選手が出ていない練習試合です。「試合情報作成」で入れられます' } : {};
   }
@@ -247,10 +250,15 @@ function readTalks_(book) {
   return out.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
 }
 
-// いつもの背番号だとだれになるか。登録してよいかを人が見て決めるため
+// いつもの背番号(大会の番号で書かれていれば、その番号)だとだれになるか。登録してよいかを人が見て決めるため
 function talkNames_(book, t) {
-  var by = {}, p = parseMessage_(t.text);
+  var by = {}, p = parseMessage_(t.text), cup = cupFor_(book, t.date, t.text);
   playersFor_(book, t.date).forEach(function (x) { by[x.number] = x.name; });
+  if (cup && cup.map) {
+    var usual = by; by = {};
+    Object.keys(cup.map).forEach(function (no) { by[no] = usual[cup.map[no]]; });
+    t.cup = cup.cup.name;
+  }
   return (p.games.length ? p.games.map(function (g) { return [g.label, g.list]; }) : [['前半', p.first], ['後半', p.second]]).filter(function (x) { return x[1].length; }).map(function (x) {
     return { label: x[0], list: x[1].map(function (n) { return { number: n, name: by[n] || '' }; }) };
   });
@@ -264,11 +272,12 @@ function apiTalk_(id, limit, dates, mine) {
   list.slice().reverse().forEach(function (t) {
     if (t.id && t.row['試合ID'] !== t.id && limit) setCell_(sheet_(book, 'talks'), t.row, '試合ID', t.id);
     if (t.skip) { t.hold = t.state === 'new' ? '取り込まない' : ''; if (t.state !== 'same') return; }
-    if (t.state === 'same' || (mine && !hasMine_(t, focus))) return;
+    if (t.state === 'same' || (mine && !hasMine_(book, t, focus))) return;
     var c = talkCheck_(book, t, list, focus);
     if (c.hold) { t.hold = c.hold; return; }
     if (made.length + added >= (limit || 0)) { rest++; return; }
     var v = apiCreate_(t.text, t.date, t.state === 'more' ? { replace: t.id } : { old: c.old });
+    if (v.need) { t.hold = '続きに、決められない番号や名前があります'; return; }
     if (t.state === 'more') added++; else made.push(v.match.id);
     t.state = 'same'; t.id = v.match.id;
     setCell_(sheet_(book, 'talks'), t.row, '試合ID', t.id);
@@ -292,7 +301,7 @@ function apiTalkMake_(id, date, key, text, opts) {
   text = String(text || '').trim();
   if (text.indexOf(CUT_) >= 0) throw new Error('「' + CUT_ + '」の所に、LINEの文の続きを貼ってから押してください');
   var c = t.id ? {} : talkCheck_(book, t, list, focus_(book, readPast_(book)));
-  var v = apiCreate_(text, date, { official: opts.official, map: opts.map, replace: t.id, old: c.old });
+  var v = apiCreate_(text, date, { official: opts.official, cup: opts.cup, map: opts.map, replace: t.id, old: c.old });
   if (v.need) return v;
   var r = talkRow_(book, id, date, key), sheet = sheet_(book, 'talks');
   if (r['文面'] !== text) { setCell_(sheet, r, '文面', text); if (r['出所'] === '通知') setCell_(sheet, r, '出所', '直し'); }

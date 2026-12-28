@@ -4,7 +4,7 @@
 var API_ = {
   apiLoad: false, apiTalk: true, apiTalkUndo: true, apiTalkAdd: true, apiTalkNotes: true, apiTalkMake: true, apiTalkSkip: true, apiTalkDrop: true, apiOpen: false,
   apiInit: true, apiCreate: true, apiSwap: true, apiSwaps: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
-  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true, apiRename: true, apiKit: true, apiSetGroups: true
+  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true, apiRename: true, apiKit: true, apiSetGroups: true, apiCupSave: true, apiCupDelete: true, apiCupPick: true
 };
 
 function apiTable_() {
@@ -12,7 +12,7 @@ function apiTable_() {
     apiLoad: apiLoad_, apiTalk: apiTalk_, apiTalkUndo: apiTalkUndo_, apiTalkAdd: apiTalkAdd_, apiTalkNotes: apiTalkNotes_, apiTalkMake: apiTalkMake_, apiTalkSkip: apiTalkSkip_, apiTalkDrop: apiTalkDrop_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_, apiSwaps: apiSwaps_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
     apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_,
-    apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_, apiRename: apiRename_, apiKit: apiKit_, apiSetGroups: apiSetGroups_
+    apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_, apiRename: apiRename_, apiKit: apiKit_, apiSetGroups: apiSetGroups_, apiCupSave: apiCupSave_, apiCupDelete: apiCupDelete_, apiCupPick: apiCupPick_
   };
 }
 
@@ -99,6 +99,7 @@ function load_(book, role) {
     groups: readGroups_(book),
     history: readHistory_(book),
     slots: readSlots_(book),
+    cups: readCups_(book),
     talks: role === 'edit' ? readTalks_(book) : [],
     matches: readMatches_(book).map(function (m) {
       return { id: m.id, date: m.date, title: m.title, opponent: m.opponent };
@@ -119,6 +120,14 @@ function view_(book, matchId) {
   var unknown = unknownNumbers_(parsed, players).filter(function (n) { return !isGuest_(n); });
   if (unknown.length) parsed.warnings.push('名簿にない番号があります: ' + unknown.join(', ') + '(練習参加生など。「選手名不明」と黒で表示)');
 
+  // 大会の番号で書かれた試合は、図にも大会の番号を出す。nos は {いつもの番号: 大会の番号}
+  var cup = match.cup && readCups_(book).filter(function (c) { return c.id === match.cup; })[0], nos = {};
+  if (cup) {
+    var map = cupMap_(cup, players);
+    Object.keys(map).forEach(function (no) { nos[map[no]] = no; });
+    parsed.warnings = parsed.warnings.map(function (w) { return w.replace(/(番号があります: )([\d, ]+)/, function (_, a, b) { return a + b.replace(/\d+/g, function (n) { return nos[n] || n; }); }); });
+  }
+
   var saved = lineupRows_(book, matchId);
   var stages = {};
   Object.keys(STAGE_NAMES_).forEach(function (key) {
@@ -130,7 +139,7 @@ function view_(book, matchId) {
     });
   });
   return {
-    match: { id: match.id, date: match.date, title: match.title, opponent: match.opponent, halfScore: match.halfScore, kit: match.kit },
+    match: { id: match.id, date: match.date, title: match.title, opponent: match.opponent, halfScore: match.halfScore, kit: match.kit, cup: cup ? cup.id : '' }, nos: nos,
     players: publicPlayers_(players), slots: slots, stages: stages, subs: parsed.subs, warnings: parsed.warnings,
     goals: rows_(book, 'goals').filter(function (r) { return r['試合ID'] === matchId; })
       .map(function (r) { return { time: r['時刻'], number: num_(r['背番号']) }; })
@@ -208,9 +217,24 @@ function apiCreate_(text, date, opts) {
     var map = {}, official = !!opts.official;
     if (opts.replace && book.getSheetByName(SHEETS_.readings.name)) {   // 続きのときは、前に選んだ読み替えを使う
       rows_(book, 'readings').filter(function (r) { return r['試合ID'] === opts.replace; }).forEach(function (r) {
+        if (/^番号:/.test(r[SHEETS_.readings.head[1]])) { if (opts.cup) return; official = true; }   // 番号の種類を選び直したときは、前の番号の答えを使わない
         map[r[SHEETS_.readings.head[1]]] = r[SHEETS_.readings.head[2]];
-        if (/^番号:/.test(r[SHEETS_.readings.head[1]])) official = true;
       });
+    }
+    // 大会の番号か。選ばれていればそれ、続きのときは前と同じ、初めてなら文面から決める
+    var cup = null, was = opts.replace ? (matches.filter(function (m) { return m.id === opts.replace; })[0] || {}).cup : '';
+    if (opts.cup && opts.cup !== USUAL_) cup = cupById_(book, opts.cup);
+    else if (!opts.cup && !official) {
+      var guess = opts.replace ? null : cupFor_(book, day, text);
+      if (guess && guess.many) throw new Error(cupMany_(guess.many));
+      cup = guess && guess.cup;
+    }
+    if (!opts.cup && !opts.official && !cup && was) cup = readCups_(book).filter(function (c) { return c.id === was; })[0] || null;
+    if (cup) {
+      official = true;
+      var keys = cupKeys_(cupMap_(cup, players)), taken = Object.keys(keys).map(function (k) { return keys[k]; });
+      Object.keys(map).forEach(function (k) { if (/^番号:/.test(k) && taken.indexOf(map[k]) >= 0) delete map[k]; });
+      for (var c in keys) map[c] = keys[c];
     }
     for (var k in opts.map || {}) map[k] = opts.map[k];
     checkMap_(map, players);
@@ -251,12 +275,12 @@ function apiCreate_(text, date, opts) {
     if (changed) append_(sheet_(book, 'readings'), Object.keys(t.used).map(function (k) { return [id, k, t.used[k]]; }));
     var row = {
       '試合ID': id, '日付': day, '大会/TRM': parsed.title || (opts.old && !parsed.opponent ? opts.old.title : ''), '相手': parsed.opponent, '前半スコア': parsed.halfScore,
-      '元の文面': text, '読み替えた文面': changed ? t.text : ''
+      '元の文面': text, '読み替えた文面': changed ? t.text : '', '番号表': cup ? cup.id : ''
     };
     var matchSheet = sheet_(book, 'matches');
     if (opts.replace) {
       var now = rows_(book, 'matches').filter(function (r) { return r['試合ID'] === id; })[0];
-      ['前半スコア', '元の文面', '読み替えた文面'].forEach(function (h) { if (header_(matchSheet).indexOf(h) >= 0) setCell_(matchSheet, now, h, row[h]); });
+      ['前半スコア', '元の文面', '読み替えた文面', '番号表'].forEach(function (h) { if (header_(matchSheet).indexOf(h) >= 0) setCell_(matchSheet, now, h, row[h]); });
       linkOld_(book, opts.old, id);
       return view_(book, id);
     }

@@ -84,6 +84,8 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .wide main { max-width:1100px; } html { scrollbar-gutter:stable; } .fresh { white-space:nowrap; }
 #talkBox h2 { margin:4px 0 0; overflow-wrap:anywhere; } #talkNote { margin:4px 0 10px; color:var(--sub); font-size:14px; } #talkEnd { border:0; background:none; padding:8px 0; color:var(--go); font-weight:700; } .talkCard { display:grid; grid-template-columns:1fr auto; gap:2px 10px; align-items:center; width:100%; margin-bottom:8px; padding:10px 12px; text-align:left; } .talkCard b { overflow-wrap:anywhere; } .talkCard small { grid-column:1; color:var(--sub); } .talkCard span { grid-area:1/2/3/3; font-size:14px; } .talkCard .rest { color:var(--go); font-weight:700; } .talk textarea { min-height:120px; font-size:16px; } .talk details { flex-basis:100%; margin:0; background:#fdf4f7; } .talk pre { margin:4px 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:14px; } .talk ul { columns:2; margin:4px 0 8px; padding:0; list-style:none; font-size:14px; } .talk .none { color:#a3200f; font-weight:700; } .talk .skip { width:100%; margin-top:8px; background:#fff; color:var(--ink); border-color:var(--line); font-weight:400; } .talk details b { font-size:13px; } .talk { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); } .talk p { flex:1; min-width:0; margin:0; font-weight:700; overflow-wrap:anywhere; } .talk small { display:block; font-weight:400; color:var(--sub); } .talk button { flex:none; background:var(--go); border-color:var(--go); color:#fff; font-weight:700; } label.shot:has(#talkFile) { margin-bottom:8px; font-weight:700; } #talkHow { margin:0 0 10px; font-size:13px; color:var(--sub); } #newText, #oldAdd { padding-left:4px; padding-right:4px; font-size:15px; white-space:nowrap; } #talkDrop, #talkMore, #talkUndo { width:100%; margin-top:8px; }
 .seg { display:flex; gap:4px; margin-top:8px; padding:4px; border-radius:12px; background:#f6dce6; } .seg button { flex:1; min-width:0; padding:4px 2px; border:0; background:transparent; font-size:14px; font-weight:700; white-space:nowrap; } .seg button small { font-weight:400; color:var(--sub); } .seg [aria-pressed=true] { background:#fff; box-shadow:0 1px 3px #2b1a2230; } #pSort { margin-bottom:10px; } #plist h3 { margin:14px 0 6px; font-size:15px; } #plist h3:first-child { margin-top:4px; }
+#cupRow { display:block; margin-top:8px; } #cupEdit { margin-top:8px; } .pl.off { opacity:.6; } .pl.off:disabled { opacity:.6; }
+#cupList label { display:flex; align-items:center; gap:10px; margin:0 0 6px; } #cupList input { width:64px; flex:none; margin:0; text-align:center; font-weight:700; } #cupList .nm { flex:1; min-width:0; font-weight:700; } #cupList small { color:var(--sub); } #cupForm .row label { flex:1; min-width:0; } #cupDrop { margin-top:14px; } #cupNote:empty,#cupErr:empty { display:none; }
 .pl { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-bottom:6px; padding:7px 10px; border-radius:12px; box-shadow:0 1px 2px #2b1a2214; }
 .pl:disabled { opacity:1; cursor:default; } .pl .nm { font-weight:700; flex:1; min-width:0; } .pl small { color:var(--sub); }
 .tag { flex:none; width:32px; border-radius:4px; font-size:12px; font-weight:700; text-align:center; background:#efe6ea; color:#2b1a22; }
@@ -166,7 +168,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
       <p id="newFor"></p>
       <label for="date">試合日</label><input id="date" type="date">
       <label for="text">LINEの文面</label><textarea id="text" placeholder="ここに貼り付け"></textarea>
-      <label class="check"><input id="official" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
+      <label>背番号<select id="official"></select></label>
       <button class="go" id="create">試合情報作成</button>
     </div>
     <div class="edit"><h2>LINEの取り込み履歴</h2><div id="talks"></div></div>
@@ -194,7 +196,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <button id="talkGo" class="go" hidden></button>
     <button id="talkUndo" hidden></button>
     <div id="talkList"></div>
-    <label class="check"><input id="talkOfficial" type="checkbox"> 公式戦の番号で書かれている(いつもの背番号と違う)</label>
+    <label>「中身を見る・直す」から登録するときの背番号<select id="talkOfficial"></select></label>
     <button id="talkDrop">この履歴を消す</button>
   </section>
 
@@ -208,6 +210,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
       <div id="kits" class="edit" role="group" aria-label="ユニフォームの色"></div>
     </div>
     <ul id="warn"></ul>
+    <label id="cupPickRow" class="edit" hidden>この試合の背番号<select id="cupPick"></select></label>
     <p id="mine" class="edit" hidden></p>
     <div class="bar"><span><i class="key"></i> 推測で置いた選手</span><span><button id="reload">最新にする</button> <button id="undo" class="edit">元に戻す</button></span></div>
     <div class="bar edit"><span>2人を順にタップすると入れ替わります。続けて何人でも入れ替えられます</span><button id="rename">試合名を直す</button></div>
@@ -221,6 +224,8 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="row"><input id="q" type="search" placeholder="名前・背番号で探す" aria-label="名前・背番号で探す"><select id="fGroup" aria-label="カテゴリで絞る"></select></div>
     <h2 id="yearNow"></h2>
     <select id="fYear" aria-label="名簿の年度"></select>
+    <label id="cupRow">番号<select id="fCup"></select></label>
+    <button id="cupEdit" class="edit" hidden>大会を直す</button>
     <button id="yearMe" class="edit" hidden></button>
     <div class="bar"><span id="count"></span><span><button class="fresh">最新にする</button> <button id="add" class="edit">選手を追加</button></span></div>
     <div id="pGrade" class="seg" role="group" aria-label="学年で絞る"></div>
@@ -274,6 +279,22 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div id="editHist" hidden><b>カテゴリの履歴</b><ul></ul></div>
     <p id="editErr" role="alert"></p>
     <div class="row"><button type="button" id="cancel">やめる</button><button class="go edit" id="save" type="submit">保存</button></div>
+  </form></dialog>
+  <dialog id="cup"><form method="dialog" id="cupForm">
+    <h2 id="cupTitle"></h2>
+    <label>大会名<input id="cupName" maxlength="60" required></label>
+    <div class="row"><label>始まり<input id="cupFrom" type="date" required></label><label>終わり<input id="cupTo" type="date" required></label></div>
+    <details id="cupBox"><summary>選手一覧を貼り付けて入れる</summary>
+      <label for="cupText">大会ページの選手一覧をコピーして、ここに貼る</label>
+      <textarea id="cupText" placeholder="ここに貼り付け"></textarea>
+      <button type="button" id="cupRead">読み取る</button>
+    </details>
+    <p id="cupNote" role="status"></p>
+    <h3>大会の番号(出ない選手は空欄)</h3>
+    <div id="cupList"></div>
+    <p id="cupErr" role="alert"></p>
+    <div class="row"><button type="button" id="cupCancel">やめる</button><button class="go" id="cupSave" type="submit">保存</button></div>
+    <button type="button" id="cupDrop">この大会を消す</button>
   </form></dialog>
   <dialog id="who"><form method="dialog" id="whoForm">
     <h2>だれのことか選んでください</h2>
@@ -345,6 +366,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 <script src="app/Placement.js"></script>
 <script src="app/Names.js"></script>
 <script src="app/Years.js"></script>
+<script src="app/Cups.js"></script>
 <script src="app/Focus.js"></script>
 <script src="app/History.js"></script>
 <script src="app/Roster.js"></script>
@@ -417,7 +439,7 @@ function forget() {
   endTalk();
   data = null; history = []; opened = false; snap = null; queue = []; tip('');
   $('view').hidden = true;
-  setAll({ title: '試合記録', players: [], groups: [], slots: [], matches: [], history: [], focus: null });
+  setAll({ title: '試合記録', players: [], groups: [], slots: [], cups: [], matches: [], history: [], focus: null });
   screen();
 }
 function screen() {
@@ -525,7 +547,8 @@ function label(n) {
   const g = gradeOf(p);
   return shortName(p) + (g ? '①②③'[g - 1] : '');
 }
-const full = n => (isGuest_(n) ? '' : n + ' ') + label(n);   // 900番からは「練習生」などに付けた仮の番号
+const noOf = n => data.nos && data.nos[n] || n;   // 図に出す番号。大会の番号で書かれた試合は、大会の番号
+const full = n => (isGuest_(n) ? '' : noOf(n) + ' ') + label(n);   // 900番からは「練習生」などに付けた仮の番号
 const isUnknown = n => !!n && !data.players.some(p => p.number === n);   // 練習参加生など、名簿にいない番号
 function list(id, items, none) {
   $(id).replaceChildren(...(items.length ? items : [none]).filter(Boolean).map(t => el('li', t)));
@@ -623,7 +646,7 @@ function talkCard(t) {
   for (const n of t.names) {
     const u = el('ul');
     u.append(...n.list.map(q => el('li', q.number + ' ' + (q.name || '選手名不明'), q.name ? '' : 'none')));
-    x.append(el('b', 'いつもの背番号だと(' + n.label + n.list.length + '人)'), u);
+    x.append(el('b', (t.cup ? t.cup + 'の番号' : 'いつもの背番号') + 'だと(' + n.label + n.list.length + '人)'), u);
   }
   x.append(run(t.id ? 'この内容で登録し直す' : 'この内容で試合情報作成', make));
   if (t.id) x.append(run('この試合の登録を取り消す', () => { if (!busy && confirm('この試合の試合情報を消しますか？ LINEの文は履歴に残ります')) act('apiTalkUndo', [t.id]); }));
@@ -788,6 +811,7 @@ function draw() {
   $('title').replaceChildren(el('small', [m.date, m.opponent && m.title].filter(Boolean).join('  ')), m.opponent ? 'vs ' + m.opponent : m.title || '試合');
   if (m.halfScore) $('title').append(el('i', '前半 ' + m.halfScore));
   drawMine();
+  drawCupPick();
   $('warn').hidden = !data.warnings.length;
   list('warn', data.warnings);
   $('tabs').replaceChildren(...Object.keys(STAGES).filter(k => data.stages[k] || (!data.stages.g1 && !/^g/.test(k) && !Object.keys(data.stages).some(x => /^g/.test(x)))).map(k => {
@@ -816,10 +840,10 @@ function draw() {
     const [x, y] = onPitch(s.x, s.y), goals = n ? data.goals.filter(g => g.number === n).length : 0;
     b.style.left = x + '%'; b.style.top = y + '%';
     b.innerHTML = KIT;
-    b.append(el('b', isGuest_(n) ? '?' : n || '空き'), el('span', name, ink));
+    b.append(el('b', isGuest_(n) ? '?' : noOf(n) || '空き'), el('span', name, ink));
     if (goals) b.append(el('em', goals + '点'));
     if (n && subbed.has(n)) b.append(el('em', 'IN', 'in'));
-    b.setAttribute('aria-label', s.name + ' ' + (n ? n + ' ' + name + (ink[1] ? ' ' + ink[1] + '年' : '') : '空き') + (a.guessed ? ' 推測' : '') + (goals ? ' この試合で' + goals + '得点' : '') + (n && subbed.has(n) ? ' 途中から出場' : ''));
+    b.setAttribute('aria-label', s.name + ' ' + (n ? noOf(n) + ' ' + name + (ink[1] ? ' ' + ink[1] + '年' : '') : '空き') + (a.guessed ? ' 推測' : '') + (goals ? ' この試合で' + goals + '得点' : '') + (n && subbed.has(n) ? ' 途中から出場' : ''));
     b.onclick = () => tap({ slotId: s.id, number: n });
     if (n) b.dataset.no = n;
     $('pitch').append(b);
@@ -828,8 +852,8 @@ function draw() {
 
   const on = new Set(cur.map(a => a.number));
   // 控えに移した名簿にない番号も、戻せるように出す
-  const known = [...new Set([...data.players.map(p => p.number), ...Object.values(data.stages).flat().map(a => a.number).filter(isUnknown)])];
-  $('bench').replaceChildren(...known.filter(n => !on.has(n)).sort((a, b) => a - b).map(n => {
+  const known = [...new Set([...data.players.map(p => p.number).filter(n => !data.match.cup || data.nos[n]), ...Object.values(data.stages).flat().map(a => a.number).filter(n => n && (isUnknown(n) || data.match.cup))])];
+  $('bench').replaceChildren(...known.filter(n => !on.has(n)).sort((a, b) => noOf(a) - noOf(b)).map(n => {
     const b = el('button', full(n), (isUnknown(n) ? 'unk' : inkOf(n)) + (isPicked('', n) ? ' sel' : ''));
     b.onclick = () => tap({ slotId: '', number: n });
     return b;
@@ -909,18 +933,37 @@ $('reload').onclick = () => work('読み込み中…', async () => {
 });
 // t は、LINEのトーク履歴から選んだ試合。なければ貼り付けた文面を使う
 const create = (map, t) => async () => {
-  const r = t ? await call('apiTalkMake', talkId, t.date, t.key, t.text, { official: $('talkOfficial').checked, map })
-    : await call('apiCreate', $('text').value, $('date').value, { official: $('official').checked, map, old: newOld && { id: newOld.id, date: newOld.date, title: newOld.title } });
+  const by = id => ({ official: $(id).value === '?', cup: $(id).value === '?' ? '' : $(id).value });
+  const r = t && t.pick ? await call('apiCupPick', t.pick, t.cup, map)
+    : t ? await call('apiTalkMake', talkId, t.date, t.key, t.text, { ...by('talkOfficial'), map })
+    : await call('apiCreate', $('text').value, $('date').value, { ...by('official'), map, old: newOld && { id: newOld.id, date: newOld.date, title: newOld.title } });
   if (r.need) return askWho(r, map, t);
   $('who').close();
   history = [];
   if (!t) go('match');
   show(r);
-  if (t) $('talkOfficial').checked = false;
-  else { newBox(false); $('text').value = ''; $('official').checked = false; }
+  if (t) $('talkOfficial').value = '';
+  else { newBox(false); $('text').value = ''; $('official').value = ''; }
   await redraw();
+  if (t && t.pick) return '番号を読み直しました';
   if (t) await showTalk();
   return r.notice || (t && t.id ? '続きを足しました' : '作成しました');
+};
+// 試合を、いつもの番号と大会の番号のどちらで読むか。図の画面から選び直せる
+const cupLabel = c => c.name + '(' + [c.from, c.to].map(d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8))).join('〜') + ')';
+function drawCupPick() {
+  const m = data.match, on = all.cups.filter(c => c.id === m.cup || (c.from <= m.date && m.date <= c.to));
+  $('cupPickRow').hidden = !on.length;
+  $('cupPick').replaceChildren(...options([['-', 'いつもの番号'], ...on.map(c => [c.id, cupLabel(c)])]));
+  $('cupPick').value = m.cup || '-';
+}
+$('cupPick').onchange = () => {
+  const cup = $('cupPick').value;
+  if (busy) return drawCupPick();
+  work('読み直し中…', async () => {
+    try { return await create({}, { pick: data.match.id, cup })(); }
+    finally { drawCupPick(); }
+  });
 };
 $('create').onclick = () => work('作成中…', create({}));
 
@@ -1027,7 +1070,13 @@ function setAll(d) {
   const f = $('fGroup').value;
   $('fGroup').replaceChildren(...options([['*', '全カテゴリ'], ...all.groups.map(g => [g.name, g.name]), ['', '未分類']]));
   $('fGroup').value = f && [...$('fGroup').options].some(o => o.value === f) ? f : '*';
+  for (const id of ['official', 'talkOfficial']) {
+    const was = $(id).value;
+    $(id).replaceChildren(...options([['', '自動で見分ける'], ['-', 'いつもの番号'], ...all.cups.map(c => [c.id, cupLabel(c)]), ['?', 'ほかの公式戦(選手を1人ずつ選ぶ)']]));
+    $(id).value = [...$(id).options].some(o => o.value === was) ? was : '';
+  }
   drawYear();
+  drawCups();
   drawPlayers();
   drawGroups();
   drawHistory();
@@ -1103,10 +1152,86 @@ function segment(id, items, now, pick) {
     return b;
   }));
 }
+// 名簿の番号の切り替え。その年度の大会だけを出す
+const cupNow = () => all.cups.find(c => c.id === $('fCup').value);
+const rosterOf = year => all.past[year] || all.players;
+function drawCups(pick) {
+  const year = Number($('fYear').value || all.year), was = pick || $('fCup').value, list = all.cups.filter(c => yearOf_(c.from) === year);
+  $('fCup').replaceChildren(...options([['', 'いつもの番号'], ...list.map(c => [c.id, cupLabel(c)]), ...(role === 'edit' ? [['+', '＋ 大会を追加']] : [])]));
+  $('fCup').value = list.some(c => c.id === was) ? was : '';
+  $('cupRow').hidden = !list.length && role !== 'edit';
+}
+let cupWas = '';
+$('fCup').onfocus = () => { cupWas = $('fCup').value; };
+$('fCup').onchange = () => {
+  if ($('fCup').value !== '+') { cupWas = $('fCup').value; return drawPlayers(); }
+  $('fCup').value = all.cups.some(c => c.id === cupWas) ? cupWas : '';
+  openCup(null);
+};
+$('cupEdit').onclick = () => openCup(cupNow());
+let cupOpen = null, cupPeople = [];
+function cupNote(text) { $('cupNote').textContent = text || ''; }
+function openCup(c, number) {
+  if (busy) return;
+  cupOpen = c;
+  $('cupTitle').textContent = c ? '大会を直す' : '大会を追加';
+  $('cupName').value = c ? c.name : ''; $('cupFrom').value = c ? c.from : ''; $('cupTo').value = c ? c.to : '';
+  $('cupBox').open = !c; $('cupText').value = ''; $('cupErr').textContent = ''; cupNote();
+  $('cupDrop').hidden = !c;
+  const map = {};
+  cupPeople = rosterOf(c ? yearOf_(c.from) : $('fYear').value || all.year).filter(p => p.number && p.name);
+  if (c) for (const [no, n] of Object.entries(cupMap_(c, cupPeople))) map[n] = no;
+  cupPeople = cupPeople.slice().sort((a, b) => (map[a.number] || 999) - (map[b.number] || 999) || a.number - b.number);
+  $('cupList').replaceChildren(...cupPeople.map(p => {
+    const l = el('label', '', 'g' + gradeOf(p)), i = el('input');
+    i.inputMode = 'numeric'; i.maxLength = 3; i.value = map[p.number] || ''; i.dataset.no = p.number;
+    l.append(i, el('span', p.name, 'nm'), el('small', 'いつも ' + p.number));
+    return l;
+  }));
+  $('cup').showModal();
+  const at = number && $('cupList').querySelector('[data-no="' + number + '"]');
+  if (at) { at.scrollIntoView({ block: 'center' }); at.focus(); at.select(); }
+}
+$('cupRead').onclick = () => {
+  const r = cupPaste_($('cupText').value, cupPeople), n = Object.keys(r.found).length;
+  if (n) for (const i of $('cupList').querySelectorAll('input')) i.value = r.found[i.dataset.no] || '';
+  cupNote(!n && !r.lost.length ? '番号と名前を読み取れませんでした。選手一覧の表をコピーしてください' : n + '人に番号を入れました。' + (r.lost.length ? '合わなかった選手: ' + r.lost.join('、') + '。下の一覧で番号を入れてください' : '合わなかった選手はいません'));
+};
+$('cupCancel').onclick = () => $('cup').close();
+$('cupForm').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  const nos = [...$('cupList').querySelectorAll('input')].filter(i => i.value.trim()).map(i => ({ no: i.value, number: i.dataset.no, name: cupPeople.find(p => p.number === i.dataset.no).name }));
+  $('cupErr').textContent = ''; $('cupSave').disabled = true;
+  await work('保存中…', async () => {
+    try {
+      const r = await call('apiCupSave', cupOpen ? cupOpen.id : '', { name: $('cupName').value, from: $('cupFrom').value, to: $('cupTo').value }, nos);
+      setAll(r.all);
+      const y = String(yearOf_($('cupFrom').value));
+      $('fYear').value = all.past[y] ? y : '';
+      drawCups(r.id); drawPlayers();
+      $('cup').close();
+      return '保存しました';
+    } catch (err) { $('cupErr').textContent = err.message; throw err; }
+  });
+  $('cupSave').disabled = false;
+};
+$('cupDrop').onclick = () => {
+  if (busy || !confirm('「' + cupOpen.name + '」と番号を消しますか？ 登録済みの試合は残ります')) return;
+  work('消しています…', async () => {
+    try { setAll(await call('apiCupDelete', cupOpen.id)); $('cup').close(); return '大会を消しました'; }
+    catch (err) { $('cupErr').textContent = err.message; throw err; }
+  });
+};
 function drawPlayers() {
   const q = flat($('q').value), g = $('fGroup').value;
   const year = $('fYear').value, list = year ? all.past[year] : all.players;
   $('add').hidden = $('csvBox').hidden = $('yearBox').hidden = !!year;
+  const cup = cupNow(), nos = {};
+  if (cup) for (const [no, n] of Object.entries(cupMap_(cup, list))) nos[n] = no;
+  const noIn = p => cup ? nos[p.number] || '' : p.number;
+  $('cupEdit').hidden = !cup;
+  if (cup) $('add').hidden = $('csvBox').hidden = true;
   const me = meIn(year || all.year);
   $('yearMe').hidden = !me;
   if (me) {
@@ -1115,12 +1240,12 @@ function drawPlayers() {
     $('yearMe').replaceChildren(shirt(me.number), t, el('b', me.grade ? me.grade + '年生' : '学年なし'));
   }
   const found = list.filter(p => (g === '*' || groupOf(p) === g) &&
-    (!q || (/^\d+$/.test(q) ? p.number === String(Number(q)) : flat(p.name + p.kana).includes(q))))
-    .sort((a, b) => (pSort === 'grade' ? gradeOf(b) - gradeOf(a) : 0) || (a.number || 9999) - (b.number || 9999));
+    (!q || (/^\d+$/.test(q) ? p.number === String(Number(q)) || noIn(p) === String(Number(q)) : flat(p.name + p.kana).includes(q))))
+    .sort((a, b) => (cup ? !noIn(a) - !noIn(b) : 0) || (pSort === 'grade' ? gradeOf(b) - gradeOf(a) : 0) || (noIn(a) || 9999) - (noIn(b) || 9999) || a.number - b.number);
   const hit = found.filter(p => !pGrade || gradeOf(p) === pGrade);
   segment('pGrade', [['', '全員', found.length], ...['3', '2', '1'].map(k => [k, k + '年', found.filter(p => gradeOf(p) === k).length, 'g' + k])], pGrade, v => { pGrade = v; });
   segment('pSort', [['no', '背番号順'], ['grade', '学年・背番号順']], pSort, v => { pSort = v; localStorage.setItem('fmt_sort', v); });
-  $('count').textContent = hit.length + '人' + (year && Number(year) === all.guessed ? '(今もいる選手だけ)' : '');
+  $('count').textContent = (cup ? '登録 ' + hit.filter(noIn).length : hit.length) + '人' + (year && Number(year) === all.guessed ? '(今もいる選手だけ)' : '');
   let head = null;   // 学年順のときは、学年の変わり目に見出しを入れる
   $('plist').replaceChildren(...hit.flatMap(p => {
     const b = el('button', '', 'pl g' + gradeOf(p) + (p.limited ? ' lim' : '') + (isMe(p, me) ? ' mine' : ''));
@@ -1128,12 +1253,14 @@ function drawPlayers() {
     nm.append(el('small', [p.grade && ' ' + p.grade + '年', p.basic && ' ' + p.basic].filter(Boolean).join('')));
     const group = el('span', groupOf(p) || '未分類', 'chip');
     group.style.background = (all.groups.find(x => x.name === p.group) || { color: '#fff' }).color;
-    b.append(shirt(p.number, p.line === 'GK'), lineTag(p), nm, group);
-    if (year) { b.disabled = true; if (!p.group) group.remove(); } else b.onclick = () => openEdit(p);
-    const k = gradeOf(p);
-    if (pSort !== 'grade' || k === head) return [b];
+    b.append(shirt(noIn(p), p.line === 'GK'), lineTag(p), nm, cup ? el('span', 'いつも ' + (p.number || 'なし'), 'chip') : group);
+    if (cup) { b.disabled = role !== 'edit' || !p.number; b.onclick = () => openCup(cup, p.number); if (!noIn(p)) b.classList.add('off'); }
+    else if (year) { b.disabled = true; if (!p.group) group.remove(); } else b.onclick = () => openEdit(p);
+    const k = cup && !noIn(p) ? 'x' : gradeOf(p);
+    if ((pSort !== 'grade' && k !== 'x') || k === head) return [b];
     head = k;
-    return [el('h3', (k ? k + '年生' : '学年なし') + ' ' + hit.filter(x => gradeOf(x) === k).length + '人', 'g' + k), b];
+    if (k === 'x') return [el('h3', '登録のない選手 ' + hit.filter(x => !noIn(x)).length + '人'), b];
+    return [el('h3', (k ? k + '年生' : '学年なし') + ' ' + hit.filter(x => gradeOf(x) === k && (!cup || noIn(x))).length + '人', 'g' + k), b];
   }));
   if (!hit.length) $('plist').append(el('p', list.length ? '見つかりません' : 'まだ選手がいません。追加するか、CSVで取り込んでください'));
 }
@@ -1179,7 +1306,8 @@ $('form').onsubmit = async e => {
 };
 $('cancel').onclick = () => $('edit').close();
 $('add').onclick = () => openEdit(null);
-$('q').oninput = $('fYear').onchange = $('fGroup').onchange = drawPlayers;
+$('q').oninput = $('fGroup').onchange = drawPlayers;
+$('fYear').onchange = () => { drawCups(); drawPlayers(); };
 
 // 注目選手の活躍
 // 開いている試合での注目選手の番号。その年度にいなければ空
@@ -1873,7 +2001,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 20:27';   // npm run stamp が入れる
+const VERSION = '12/29 05:02';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

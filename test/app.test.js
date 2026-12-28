@@ -979,3 +979,80 @@ test('写真の列は、見出し・色・左からの並びでグループを�
   assert.equal(g.scanTint_([250, 245, 40], gs), 'Yellow');
   assert.equal(g.scanTint_([240, 240, 238], gs), '');
 });
+
+// ---- 大会ごとの公式戦の背番号 ----
+const CUP_TEXT = '10:00 連絡者 決勝 vsA高校\n1.2.3.4.5.6.7.8.9.10.11\n10:40 連絡者 前半終了 1-0\n10:50 連絡者 後半開始\n11:00 連絡者 得点9\n11:05 連絡者 in 12\nout 2';
+const cupNos = () => NAMED.slice(0, 12).map((p, i) => ({ no: String(i + 1), number: p[0], name: p[1] }));
+const cupped = () => { const g = named(); const id = g.call('apiCupSave', '', { name: '冬の大会', from: '2026-12-27', to: '2027-01-10' }, cupNos()).id; return { g, id }; };
+
+test('大会の期間中は、大会の番号で書かれた連絡を自動でいつもの選手に直す', () => {
+  const { g, id } = cupped();
+  const v = g.call('apiCreate', CUP_TEXT, '2026-12-30');
+  assert.equal(v.match.cup, id);
+  assert.deepEqual(v.goals, [{ time: '11:00', number: NAMED[8][0] }]);
+  assert.equal(v.nos[NAMED[8][0]], '9');
+  assert.deepEqual([v.subs[0].in, v.subs[0].out], [[NAMED[11][0]], [NAMED[1][0]]]);
+  assert.equal(g.call('apiLoad').cups[0].nos.length, 12);
+  // 期間の端は含み、外は今までどおり
+  assert.equal(g.call('apiCreate', CUP_TEXT, '2027-01-10').match.cup, id);
+  assert.equal(g.call('apiCreate', CUP_TEXT, '2026-12-26').match.cup, '');
+  // 大会にない番号が混ざれば、いつもの番号
+  const usual = CUP_TEXT.replace('10.11', '10.99');
+  assert.equal(g.call('apiCreate', usual, '2026-12-31').match.cup, '');
+});
+
+test('読み違えた試合は、いつもの番号と大会の番号を選び直せる', () => {
+  const { g, id } = cupped();
+  const a = g.call('apiCreate', CUP_TEXT, '2026-12-30');
+  const b = g.call('apiCupPick', a.match.id, '-');
+  assert.deepEqual([b.match.id, b.match.cup, b.goals[0].number], [a.match.id, '', '9']);
+  assert.equal(g.call('apiCupPick', a.match.id, id).goals[0].number, NAMED[8][0]);
+  assert.equal(g.call('apiLoad').matches.length, 1);
+});
+
+test('大会の番号を直すと登録済みの試合も直り、大会を消しても試合は残る', () => {
+  const { g, id } = cupped();
+  const m = g.call('apiCreate', CUP_TEXT, '2026-12-30').match.id;
+  const nos = cupNos(), was = nos[8].no; nos[8].no = nos[9].no; nos[9].no = was;
+  g.call('apiCupSave', id, { name: '冬の大会', from: '2026-12-27', to: '2027-01-10' }, nos);
+  assert.equal(g.call('apiOpen', m).goals[0].number, NAMED[9][0]);
+  assert.equal(g.call('apiCupDelete', id).cups.length, 0);
+  const v = g.call('apiOpen', m);
+  assert.deepEqual([v.goals[0].number, v.match.cup], [NAMED[9][0], '']);
+});
+
+test('大会の重なりは聞き、おかしな登録は断る', () => {
+  const { g } = cupped(), v = { name: '別の大会', from: '2026-12-27', to: '2026-12-31' };
+  assert.throws(() => g.call('apiCupSave', '', { ...v, to: '2026-12-01' }, []), /前になっています/);
+  assert.throws(() => g.call('apiCupSave', '', v, [{ ...cupNos()[0] }, { ...cupNos()[1], no: '1' }]), /2人に付いています/);
+  assert.throws(() => g.call('apiCupSave', '', { ...v, name: '' }, []), /大会名/);
+  const nos = cupNos().map((x, i, a) => ({ ...x, no: a[(i + 1) % 12].no }));
+  g.call('apiCupSave', '', v, nos);
+  assert.throws(() => g.call('apiCreate', CUP_TEXT, '2026-12-30'), /どちらの番号か/);
+});
+
+test('LINEの連絡も、期間中は大会の番号で自動登録し、注目選手の出場に数える', () => {
+  const g = named(), day = '2026/12/30(水)', line = CUP_TEXT.replace(/連絡者 /g, '連絡者\t').replace(/^(\d\d:\d\d) /gm, '$1\t');
+  const log = '[LINE] 連絡のトーク履歴\n保存日時：2026/12/30 20:00\n\n' + day + '\n' + line;
+  g.call('apiSetFocus', NAMED[8][0]);
+  const id = g.call('apiTalkAdd', log, 'a.txt');
+  assert.match(g.call('apiTalk', id, 8).list[0].hold, /公式戦の番号/);
+  g.call('apiCupSave', '', { name: '冬の大会', from: '2026-12-27', to: '2027-01-10' }, cupNos());
+  const r = g.call('apiTalk', id, 8, null, true);
+  assert.equal(r.made.length, 1);
+  assert.equal(r.list[0].cup, '冬の大会');
+  const f = g.call('apiLoad').focus.matches[0];
+  assert.deepEqual([f.played, f.goals], [true, 1]);
+});
+
+test('大会ページの選手一覧を貼ると、番号と選手が合う', () => {
+  const { g } = cupped(), players = g.call('apiLoad').players;
+  const row = (p, i) => [i + 1, i ? 'DF' : 'GK', p[1], '3年/どこかのSC', '1', '80', '0'];
+  const want = Object.fromEntries(NAMED.map((p, i) => [p[0], String(i + 1)]));
+  for (const sep of ['\t', '\n']) {
+    const r = g.cupPaste_('No.\tPos.\t選手名\n' + NAMED.map((p, i) => row(p, i).join(sep)).join('\n') + '\n監督\t誰か', players);
+    assert.deepEqual({ ...r.found }, want); assert.equal(r.lost.length, 0);
+  }
+  assert.deepEqual({ ...g.cupPaste_(NAMED.map((p, i) => row(p, i).slice(0, 3).join(' ')).join('\n'), players).found }, want);
+  assert.deepEqual([...g.cupPaste_('5\tDF\t知らない 人', players).lost], ['5 知らない 人']);
+});
