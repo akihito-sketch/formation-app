@@ -864,13 +864,6 @@ test('スマホの通知を受け取り、試合にする。切れていたら�
   assert.match(send('連絡者 : 42.48.80.37.58.18.96.33'), /8人/);
 });
 
-test('MacroDroidの設定ファイルを作る', () => {
-  const o = JSON.parse(load().macroFile_('https://example.com/exec', 'KEY', '見本 グループ')), m = o.macro;
-  assert.equal(m.m_triggerList[0].m_textContent, '見本 グループ');
-  assert.match(m.m_actionList[0].requestConfig.contentBodyText, /^NOTE\n@@key\nKEY\n/);
-  assert.deepEqual(m.m_actionList.map(a => a.m_classType), ['HttpRequestAction', 'IfConditionAction', 'ElseAction', 'NotificationAction', 'EndIfAction']);
-});
-
 test('試合カテゴリを読み、表記をそろえ、列のない表もこれまでどおり読む', () => {
   const g = app();
   g.call('apiSetFocus', '58');
