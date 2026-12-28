@@ -114,6 +114,20 @@ test('シートの直接編集を反映し、名簿の再取込で保存ポジ�
   assert.equal(new Set(v.stages.first.map(a => a.number)).size, 11);
 });
 
+test('GKの選手は、書かれた順によらずGKの枠に入る', () => {
+  const { buildStages_ } = load();
+  const slots = ['GK', 'LSB', 'LCB', 'RCB'].map(id => ({ id, name: id }));
+  const ps = [['1', 'GK'], ['2', 'GK'], ['3', 'DF'], ['4', 'DF'], ['5', 'MF'], ['6', 'FW']].map(([number, line]) => ({ number, line, basic: '', saved: '' }));
+  const run = (first, second, subs) => plain(buildStages_({ first, second: second || [], hasSecond: !!second, subs: subs || [] }, ps, slots));
+  const gk = l => { const a = l.find(x => x.slotId === 'GK'); return [a.number, a.guessed]; }, all = l => l.map(a => a.number).sort().join('');
+  let s = run(['3', '4', '5', '1'], ['2', '3', '6', '4'], [{ half: 'second', in: ['5', '1'], out: ['3', '2'] }]);
+  assert.deepEqual([gk(s.first), gk(s.second), gk(s.after)], [['1', false], ['2', false], ['1', false]]);
+  assert.deepEqual([all(s.first), all(s.second), all(s.after)], ['1345', '2346', '1456']);
+  s = run(['3', '1', '2', '4']);            // 2人いるときは推測の印を付ける
+  assert.deepEqual(gk(s.first), ['1', true]);
+  assert.deepEqual(gk(run(['3', '4', '5', '6']).first), ['3', true]);
+});
+
 const NAMES = '名前,区分,グループ\n見本 甲,GK,Blue\n見本 乙,DF,White\n';
 const numbersOnly = () => { const g = load(); g.setup(); g.call('apiImportCsv', '背番号,基本ポジション\n80,GK\n58,左SB\n'); return g; };
 

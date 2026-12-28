@@ -1598,7 +1598,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/28 12:13';   // npm run stamp が入れる
+const VERSION = '12/28 12:16';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

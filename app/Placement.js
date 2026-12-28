@@ -39,6 +39,22 @@ function fill_(numbers, free, map, pos) {
   });
 }
 
+// 名簿の区分がGKの選手(位置を手で登録した人はその登録)がいれば、GKの枠に入れる。枠にいた人とは入れ替える。2人以上いるときは、いまGKの人、いなければ先に書かれた人を仮に置く
+function keeper_(map, numbers, players) {
+  var isGk = function (n) {
+    return players.some(function (p) { return p.number === n && String(p.saved || p.line || '').toUpperCase() === 'GK'; });
+  };
+  var gks = numbers.filter(isGk), cur = map.GK;
+  if (!gks.length) return;
+  var n = cur && isGk(cur.number) ? cur.number : gks[0];
+  var from = Object.keys(map).filter(function (id) { return map[id].number === n; })[0];
+  if (!from) return;
+  if (from !== 'GK') {
+    if (cur) map[from] = { number: cur.number, guessed: true }; else delete map[from];
+  }
+  map.GK = { number: n, guessed: gks.length > 1 };
+}
+
 function toList_(map, slots) {
   return slots.map(function (s) {
     var m = map[s.id];
@@ -49,6 +65,7 @@ function toList_(map, slots) {
 function placeFirst_(numbers, players, slots) {
   var map = {};
   fill_(numbers, slots.map(function (s) { return s.id; }), map, placer_(players, slots));
+  keeper_(map, numbers, players);
   return toList_(map, slots);
 }
 
@@ -66,6 +83,7 @@ function carryOver_(prev, numbers, outOrder, players, slots) {
     .filter(function (id) { return id && !map[id]; });
   var added = numbers.filter(function (n) { return !slotOf[n]; });
   fill_(added, free, map, placer_(players, slots));
+  keeper_(map, numbers, players);
   return toList_(map, slots);
 }
 

@@ -1,7 +1,7 @@
 // 画面のファイルを端末に置き、起動のたびに取り直さない。窓口(GAS)との通信は別サイトなので、ここでは扱わない。
 // C は中身から作る版の印。ファイルを変えたら npm run stamp で付け直す(忘れるとテストが止まる)。
-const V = '12/28 12:13';   // 見出しに出す版。index.html の VERSION と同じ
-const C = 'formation-f7ef52a2fa';
+const V = '12/28 12:16';   // 見出しに出す版。index.html の VERSION と同じ
+const C = 'formation-7b10dbda2a';
 const FILES = ['./', './manifest.json', ...['Store', 'Book', 'Parser', 'Placement', 'Names', 'Years', 'Focus', 'History', 'Roster', 'Scan', 'Talk', 'Macro', 'Api'].map(f => `./app/${f}.js`)];
 self.addEventListener('install', e => {
   self.skipWaiting();
