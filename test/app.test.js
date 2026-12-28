@@ -962,3 +962,11 @@ test('LINEの履歴のうち、注目選手が出ている試合は起動時に�
   while (g.call('apiInit'));
   assert.equal(g.call('apiLoad').matches.length, 1);
 });
+
+test('写真の見出し行は選手にしない。読み直した文字は、近いほうを使う', () => {
+  const g = load();
+  assert.deepEqual(['名前', '名 前', '氏名', 'No.', '12', 'GK'].map(t => g.scanTitle_(t)), Array(6).fill(true));
+  assert.deepEqual(['前田 花', '西 礼', '森 名', '名取 前子'].map(t => g.scanTitle_(t)), Array(4).fill(false));
+  const ps = [{ row: 2, number: '1', name: '山田 花子', kana: '', grade: '3' }, { row: 3, number: '2', name: '川上 桜', kana: '', grade: '3' }];
+  assert.equal(g.scanMatch_([{ text: 'ーー', texts: ['ーー', '山田花了'], grade: '' }], ps)[0].player.name, '山田 花子');
+});

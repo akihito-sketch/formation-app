@@ -167,6 +167,12 @@ function scanNear_(a, b) {
   return 2 * row[b.length] / (a.length + b.length);
 }
 
+// 表の見出し(「名前」「ポジション」など)や番号だけの枠か。選手ではないので読み飛ばす
+function scanTitle_(text) {
+  var t = scanFlat_(text);
+  return /^(名前|なまえ|氏名|選手名?|学年|番号|背番号|位置|ぽじしょん|備考|no|gk|df|mf|fw|\d+)$/i.test(t) || /^(名.|.前)$/.test(t);
+}
+
 // 列の中で、ピンクに塗られた枠(限定参加)
 function scanPink_(cells) {
   var rate = function (c) { return c.bg[1] / Math.max(1, (c.bg[0] + c.bg[2]) / 2); };
@@ -178,9 +184,10 @@ function scanPink_(cells) {
 function scanMatch_(cells, players) {
   var pairs = [];
   cells.forEach(function (c, i) {
-    var text = scanFlat_(c.text);
+    var texts = (c.texts || [c.text]).map(scanFlat_);   // 読み直した分があれば、一番近いものを使う
     players.forEach(function (p, j) {
-      var near = Math.max(scanNear_(text, scanFlat_(p.name)), scanNear_(text, scanFlat_(p.kana)));
+      var near = 0;
+      texts.forEach(function (text) { near = Math.max(near, scanNear_(text, scanFlat_(p.name)), scanNear_(text, scanFlat_(p.kana))); });
       var num = c.number && p.number === c.number;
       if (near < 0.2 && !num) return;
       var grade = gradeOf_(p.grade);
