@@ -92,6 +92,46 @@ public class ListenerTest {
         assertTrue(Post.ready(c)); assertEquals(G, Post.store(c).getString("group", ""));
         ArrayList<View> v = new ArrayList<>(); a.getWindow().getDecorView().findViewsWithText(v, "試し送信", View.FIND_VIEWS_WITH_TEXT); assertEquals(1, v.size());
     }
+    // ---- 出場のお知らせ ----
+    String said(String text, long at) { String[] r = Cheer.check(Post.store(c), text, at); return r == null ? null : r[0] + "/" + r[1]; }
+    long noon(int day, int min) { return 1798254000000L + day * 86400000L + min * 60000L; }   // 2026-12-26 12:00(日本)
+    void who(String cups) { Post.store(c).edit().putString("no", "58").putString("name", "見本").putString("cups", cups).commit(); }
+    static final String A = "80.33.42.34.48.39.18.43.96.75", CUP = "20261227_20270110_7_1.2.3.4.5.6.7.8.9.10.11.12.13";
+    @Test public void 先発なら1試合に1回知らせる() {
+        who("");
+        assertEquals("🎉 見本さんが試合出場します！/vs 見本高校", said("TRM\nvs見本高校\n" + A + ".58", noon(0, 0)));
+        assertNull(said("TRM\nvs見本高校\n58." + A, noon(0, 1)));
+        assertNull(said("前半終了\n1-0", noon(0, 35)));
+        assertNull(said("後半開始\n" + A + ".58", noon(0, 45)));
+        assertNull(said("in 58\nout 33", noon(0, 50)));
+        assertEquals("🎉 見本さんが試合出場します！/vs 別の高校", said("🆚別の高校\n58、" + A.replace('.', '、'), noon(0, 120)));
+    }
+    @Test public void 途中から入るときと出ないとき() {
+        who("");
+        assertNull(said("リーグ vs見本高校\n" + A + ".71", noon(0, 0)));
+        assertNull(said("得点58", noon(0, 5))); assertNull(said("out 58\nin 33", noon(0, 6))); assertNull(said("58アウト\n33イン", noon(0, 7))); assertNull(said("70アウト 3イン", noon(0, 8)));
+        assertEquals("🎉 見本さんが途中から出場します！/vs 見本高校", said("in  27.58\nout  44.33", noon(0, 50)));
+        assertNull(said("後半58分 得点33", noon(0, 58)));
+        for (String t : new String[] { "10.58イン\n33.34アウト", "OUT 33\nIN　58", "アウト33\nイン58", "in\n58\nout\n33", "OUT　3.4\nIN 58", "58in\n33out", "ＩＮ ５８" }) { Post.store(c).edit().putBoolean("cheered", false).commit(); assertNotNull(t, said(t, noon(0, 60))); }
+        for (String t : new String[] { "おつかれさまでした58", "12:58 集合です", "駐車場は58番です", "out\n58\nin\n33", "in 33\n58 out" }) { Post.store(c).edit().putBoolean("cheered", false).commit(); assertNull(t, said(t, noon(0, 61))); }
+    }
+    @Test public void 大会の番号でも知らせる() {
+        who(CUP);
+        assertNotNull(said("選手権 vs見本高校\n1.2.3.4.5.6.7.8.9.10.11", noon(1, 0)));
+        assertNull(said("TRM vs別の高校\n7." + A, noon(1, 120)));                    // 大会にない番号が混ざれば名簿の背番号
+        assertNotNull(said("TRM vs三つ目\n58." + A, noon(1, 240)));
+        assertNull(said("選手権 vs見本高校\n1.2.3.4.5.6.8.9.10.11.12", noon(2, 0)));
+        assertNotNull(said("in 7\nout 9", noon(2, 60)));
+        who(CUP.replace("_7_", "__"));                                              // 大会に登録のない選手
+        assertNull(said("選手権 vs見本高校\n1.2.3.4.5.6.7.8.9.10.11", noon(3, 0)));
+        assertNull(said("in 12\nout 9", noon(3, 60)));
+    }
+    @Test public void 通知から歓声つきのお知らせまで() {
+        who(""); line(n(G, "vs見本高校\n58." + A).build());
+        List<Notification> all = shadowOf(c.getSystemService(NotificationManager.class)).getAllNotifications();
+        assertEquals(1, all.size()); assertEquals("cheer1", all.get(0).getChannelId());
+        assertTrue(c.getSystemService(NotificationManager.class).getNotificationChannel("cheer1").getSound().toString().endsWith("/raw/cheer"));
+    }
     MainActivity open(String url) {
         Uri u = new Uri.Builder().scheme("shiailine").authority("setup").appendQueryParameter("u", url).appendQueryParameter("k", "KEY").appendQueryParameter("g", G).build();
         return Robolectric.buildActivity(MainActivity.class, new Intent(Intent.ACTION_VIEW, u)).setup().get();

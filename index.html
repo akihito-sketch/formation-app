@@ -175,9 +175,10 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="edit"><h2>LINEの取り込み履歴</h2><div id="talks"></div></div>
     <h2>そのほか</h2>
     <details id="noteBox" class="edit"><summary>LINEの通知を自動で受け取る</summary>
-      <p>試合の通知係は、LINEの保護者会の通知だけをスプシに送る、別の小さなアプリです。無料で、広告も期限もありません。</p>
+      <p>試合の通知係は、LINEの保護者会の通知だけをスプシに送り、注目選手が試合に出るときに歓声つきで知らせる、別の小さなアプリです。無料で、広告も期限もありません。</p>
       <h3>1. スマホに入れて、許可を押す</h3>
-      <a id="noteApk" class="go link" href="shiai-line.apk" download>通知係をダウンロード</a>
+      <a id="noteApk" class="go link" href="shiai-line.apk?v=2" download="shiai-line.apk">通知係をダウンロード</a>
+      <p>前の通知係が入っていても、消さずにそのまま上から入れられます(新しい版は 1.1)。入れたら、下の「つなぐ」をもう一度押してください。</p>
       <h3>2. つなぐ</h3>
       <label for="noteGroup">読むグループ名(LINEの通知に出るとおりに)</label><input id="noteGroup" maxlength="80">
       <a id="noteLink" class="go link" aria-disabled="true">準備中…</a>
@@ -1630,7 +1631,7 @@ async function setGroups(list, date) {
   const now = rank();
   if (was > now && now >= 0) await party(team_(all.groups[now].name), all.groups[now].color);
 }
-const CHEER = '';   // お祝いの歓声
+const CHEER = 'cheer.mp3';   // お祝いの歓声
 const givenName = name => nameParts({ name })[1] || name;
 function party(team, color) {
   const box = $('party'), cv = $('confetti'), c = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2055,7 +2056,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/29 08:58';   // npm run stamp が入れる
+const VERSION = '12/29 09:21';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

@@ -31,6 +31,8 @@ public class LineListener extends NotificationListenerService {
         Note note = Note.of(n, s.getString("group", ""));
         // 名前や文は残さず、数だけ数える(グループ名の書きまちがいに気づけるように)
         s.edit().putInt(note == null ? "other" : "hit", s.getInt(note == null ? "other" : "hit", 0) + 1).commit();
-        return note != null && Post.add(this, note, sbn.getPostTime());
+        if (note == null || !Post.add(this, note, sbn.getPostTime())) return false;
+        try { Cheer.look(this, note, sbn.getPostTime()); } catch (RuntimeException e) { /* お知らせに失敗しても、連絡は送る */ }
+        return true;
     }
 }

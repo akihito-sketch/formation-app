@@ -52,20 +52,22 @@ public class MainActivity extends Activity {
     void setup(Intent i) {
         Uri u = i == null ? null : i.getData();
         if (u == null || !"shiailine".equals(u.getScheme())) return;
-        final String url = u.getQueryParameter("u"), key = u.getQueryParameter("k"), group = u.getQueryParameter("g");
+        final String url = u.getQueryParameter("u"), key = u.getQueryParameter("k"), group = u.getQueryParameter("g"), no = part(u, "n"), name = part(u, "w"), cups = part(u, "c");
         setIntent(new Intent());
         if (!Post.goodUrl(url) || key == null || key.isEmpty() || Note.flat(group).length() < 2) {
             new AlertDialog.Builder(this).setMessage("設定を読めませんでした。記録アプリの「取込」から、もう一度「つなぐ」を押してください").setPositiveButton("閉じる", null).show();
             return;
         }
         new AlertDialog.Builder(this).setTitle("この設定でつなぎますか?")
-            .setMessage("送る通知\nLINEの「" + group.trim() + "」だけ\n\n送り先\n試合記録のスプシ\n\n記録アプリの「つなぐ」を自分で押したときだけ、OKを押してください。")
+            .setMessage("送る通知\nLINEの「" + group.trim() + "」だけ\n\n送り先\n試合記録のスプシ\n\n" + (name.isEmpty() ? "" : "出場のお知らせ\n" + name + "さん(" + no + "番)\n\n") + "記録アプリの「つなぐ」を自分で押したときだけ、OKを押してください。")
             .setNegativeButton("やめる", null)
             .setPositiveButton("OK", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) {
-                Post.store(MainActivity.this).edit().clear().putString("url", url).putString("key", key).putString("group", group.trim()).commit();
+                Post.store(MainActivity.this).edit().clear().putString("url", url).putString("key", key).putString("group", group.trim()).putString("no", no).putString("name", name).putString("cups", cups).commit();
                 draw();
             } }).show();
     }
+
+    private static String part(Uri u, String key) { String v = u.getQueryParameter(key); return v == null ? "" : v.trim(); }
 
     boolean canRead() {
         String on = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
@@ -86,7 +88,7 @@ public class MainActivity extends Activity {
             text("「制限付き設定」と出て押せないときは、下を押し、右上の「︙」→「制限付き設定を許可」を選んでから、もう一度上を押してください。", 13, SUB, false);
             button("アプリ情報を開く", false, new Runnable() { @Override public void run() { openInfo(); } });
         }
-        step(canTell(), "2. お知らせを出す許可", "読めない連絡があったときだけ、お知らせします。", "許可する", new Runnable() { @Override public void run() {
+        step(canTell(), "2. お知らせを出す許可", "試合に出るときと、読めない連絡があったときに、お知らせします。", "許可する", new Runnable() { @Override public void run() {
             if (Build.VERSION.SDK_INT >= 33 && !shouldAskElsewhere()) requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 1);
             else go(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
         } });
@@ -100,6 +102,8 @@ public class MainActivity extends Activity {
         if (!Post.ready(this)) return;
         text("動きの確認", 18, INK, true);
         button(testing ? "送信中…" : "試し送信", true, new Runnable() { @Override public void run() { test(); } });
+        final String name = s.getString("name", "");
+        if (!name.isEmpty()) button("出場のお知らせを試す(歓声が鳴ります)", false, new Runnable() { @Override public void run() { Cheer.show(MainActivity.this, "🎉 " + name + "さんが試合出場します！", "これは試しのお知らせです"); } });
         long at = s.getLong("lastAt", 0);
         text(at == 0 ? "まだ何も送っていません" : new SimpleDateFormat("M/d H:mm", Locale.JAPAN).format(new Date(at)) + "  " + s.getString("last", ""), 15, INK, false);
         text("受け取ったLINEの通知: 保護者会 " + s.getInt("hit", 0) + "件、ほか " + s.getInt("other", 0) + "件(送っていません)", 13, SUB, false);
