@@ -95,6 +95,12 @@ function focus_(book, past) {
   var goals = rows_(book, 'goals');
   var records = readRecords_(book), work = {};
 
+  // その年度の名簿がない試合は、今の学年から数える。入学前の試合は1年生に入れる
+  var gradeIn = function (m) {
+    var p = personIn(m), g = gradeOf_(p.grade), y = yearOf_(m.date);
+    return g && y && p === now ? Math.min(3, Math.max(1, g - (rosterYear_(past) - y))) : g;
+  };
+
   var matches = readMatches_(book).filter(numberIn).map(function (m) {
       var number = numberIn(m);
       var mine = function (x) { return x['試合ID'] === m.id && num_(x['背番号']) === number; };
@@ -106,7 +112,7 @@ function focus_(book, past) {
       if (out) { slots = {}; a = { status: '出場なし', played: false, started: false, events: [] }; }
       work[m.id] = { parsed: parsed, slots: slots, events: a.events, half: Number(r['ハーフの長さ']) || 0, use: a.played && !r['出場時間'] };
       return {
-        id: m.id, number: number, grade: String(gradeOf_(personIn(m).grade) || ''), date: m.date, title: m.title, opponent: m.opponent, category: category_(m.title + ' ' + m.opponent, true) || category_(headText_(m.readable), true),
+        id: m.id, number: number, grade: String(gradeIn(m) || ''), date: m.date, title: m.title, opponent: m.opponent, category: category_(m.title + ' ' + m.opponent, true) || category_(headText_(m.readable), true),
         slots: slots, status: a.status, played: a.played, started: a.started, full: a.status === 'フル出場', events: a.events,
         minutes: r['出場時間'] ? Number(r['出場時間']) : null, estimated: !r['出場時間'], parts: null, partNames: a.partNames, usual: false,
         goals: out ? 0 : goals.filter(mine).length,
@@ -120,10 +126,11 @@ function focus_(book, past) {
   matches.forEach(function (m) {
     var w = work[m.id];
     if (w.use) {
-      var t = timePlayed_(w.parsed, w.slots, w.events, w.half, usualMinutes_(m.category));
+      var t = timePlayed_(w.parsed, w.slots, w.events, w.half, usualMinutes_(m.category), /[1-9]本目/.test((m.title + ' ' + m.opponent).normalize('NFKC')));
       m.minutes = t.minutes; m.parts = t.parts; m.usual = t.usual;
     }
-    if (m.minutes === null && m.played && m.oldTime) { m.minutes = m.oldTime.minutes; m.usual = m.oldTime.usual; m.estimated = m.oldTime.estimated; }
+    var t2 = m.oldTime;
+    if (m.played && t2 && (m.minutes === null || (t2.told && !m.fixedMinutes))) { m.minutes = t2.minutes; m.usual = t2.usual; m.estimated = t2.estimated; m.parts = null; }
     delete m.oldTime;
   });
 

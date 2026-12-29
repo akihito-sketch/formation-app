@@ -44,7 +44,8 @@ function readOld_(book, person, matches) {
     if (!m) return true;
     if (!m.played) ['played', 'started', 'full', 'status'].forEach(function (k) { m[k] = h[k]; });   // 履歴にあるのは出た試合
     m.team = m.team || h.team;
-    if (h.minutes !== null) m.oldTime = { minutes: h.minutes, usual: h.usual, estimated: h.estimated };
+    // told は「10分のみ」「残り5分」のように分が書いてある記録。連絡の時刻より、書いた数字を使う
+    if (h.minutes !== null) m.oldTime = { minutes: h.minutes, usual: h.usual, estimated: h.estimated, told: /\d分/.test(String(h.time).normalize('NFKC')) };
     m.category = h.category || m.category;
     m.goals = Math.max(m.goals, h.goals);
     m.assists = m.assists || h.assists;

@@ -381,7 +381,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label>アシスト<input name="アシスト" inputmode="numeric" maxlength="2"></label>
     <label>良かったところ<textarea name="良かったところ" maxlength="500"></textarea></label>
     <label>次の課題<textarea name="次の課題" maxlength="500"></textarea></label>
-    <label>前半・後半(○本目なら1本)の長さ(分) 空欄ならLINEの時刻、分からなければ標準の時間<input name="ハーフの長さ" inputmode="numeric" maxlength="2"></label>
+    <label>前半・後半(○本目なら1本)の長さ(分) 空欄なら、TRMと御殿場Cupは30分、ほかはLINEの時刻(分からなければ標準の時間)<input name="ハーフの長さ" inputmode="numeric" maxlength="2"></label>
     <label>出場時間(分) 入れるとこの時間を使います。空欄なら自動で計算。0なら出場なし<input name="出場時間" inputmode="numeric" maxlength="3"></label>
     <p id="recErr" role="alert"></p>
     <div class="row"><button type="button" id="recCancel">やめる</button><button class="go" id="recSave" type="submit">保存</button></div>
@@ -2135,7 +2135,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/29 10:43';   // npm run stamp が入れる
+const VERSION = '12/29 13:38';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
