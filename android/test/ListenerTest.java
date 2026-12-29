@@ -132,6 +132,50 @@ public class ListenerTest {
         assertEquals(1, all.size()); assertEquals("cheer1", all.get(0).getChannelId());
         assertTrue(c.getSystemService(NotificationManager.class).getNotificationChannel("cheer1").getSound().toString().endsWith("/raw/cheer"));
     }
+    // ---- 家族のスマホ ----
+    static final class Fake implements Push.Net {
+        List<String> saved = new ArrayList<>(), urls = new ArrayList<>(), auths = new ArrayList<>(); List<byte[]> bodies = new ArrayList<>(); int code = 201; boolean ok = true; String rows = "";
+        @Override public String load(String u, String b) {
+            assertEquals(URL, u); assertTrue(b.contains("\"t\":\"PASS.x\""));
+            if (!ok) return "{\"ok\":false,\"code\":\"login\",\"error\":\"x\"}";
+            if (b.contains("\"save\"")) { saved.add(b); return "{\"ok\":true}"; }
+            return "{\"ok\":true,\"rev\":\"R1\",\"sheets\":{\"設定\":[[\"項目\",\"値\"],[\"READ\",\"3|*\"]" + rows + "]}}";
+        }
+        @Override public int push(String u, String a, byte[] b) { urls.add(u); auths.add(a); bodies.add(b); return code; }
+    }
+    static String to(String id, String place, String pub, String auth) { return ",[\"PUSH_TO_" + id + "\",\"{\\\"endpoint\\\":\\\"" + place + "\\\",\\\"p256dh\\\":\\\"" + pub + "\\\",\\\"auth\\\":\\\"" + auth + "\\\"}\"]"; }
+    @Test public void 家族のスマホへ暗号で送る() throws Exception {
+        Fake f = new Fake(); Push.net = f; Post.store(c).edit().putString("pass", "PASS.x").commit();
+        assertTrue(Push.announce(c));
+        assertTrue(f.saved.get(0), f.saved.get(0).contains("[\"set\",\"設定\",3,1,[[\"PUSH\"") && f.saved.get(0).contains(Push.publicKey(c)) && !f.saved.get(0).contains(Push.keys(c).getString("priv", "!")));
+        String key = System.getProperty("pushkey", ""); String[] k = key.isEmpty() ? new String[] { Push.publicKey(c), "AAAAAAAAAAAAAAAAAAAAAA" } : key.split(",");
+        f.rows = to("aaaaaaaa", "https://fcm.googleapis.com/fcm/send/abc", k[0], k[1]) + ",[\"PUSH_TO_bbbbbbbb\",\"\"]" + to("cccccccc", "https://evil.example.com/x", k[0], k[1]);
+        Post.store(c).edit().putString("no", "58").putString("name", "見本").commit();
+        Cheer.look(c, Note.of(n(G, "vs見本高校\n58." + A).build(), G), System.currentTimeMillis());
+        assertTrue(Push.flush(c));
+        assertEquals(1, f.urls.size()); assertEquals("https://fcm.googleapis.com/fcm/send/abc", f.urls.get(0));
+        assertTrue(f.saved.get(1), f.saved.get(1).contains("[\"set\",\"設定\",5,2,[[\"\"]]]"));     // 知らない配達所の端末は外す
+        assertEquals("", Post.store(c).getString("news", "")); assertEquals(1, Post.store(c).getInt("sent", 0));
+        String out = System.getProperty("bodies");
+        if (out != null) { Files.write(new File(out + ".push").toPath(), f.bodies.get(0)); Files.write(new File(out + ".auth").toPath(), f.auths.get(0).getBytes("UTF-8")); }
+        // 混んでいるときは残して送り直し、消えた端末は外す
+        Push.later(c, "🎉 A", "B"); f.code = 503; assertFalse(Push.flush(c)); assertFalse(Post.store(c).getString("news", "").isEmpty());
+        f.code = 410; assertTrue(Push.flush(c)); assertTrue(f.saved.get(f.saved.size() - 1).contains("5,2,[[\"\"]]") || f.saved.get(f.saved.size() - 1).contains("4,2") || f.saved.get(f.saved.size() - 1).contains("3,2"));
+        Push.later(c, "🎉 A", "B"); f.ok = false; assertTrue(Push.flush(c)); assertTrue(Post.store(c).getString("family", "").contains("つなぎ直し"));
+        String pub = Push.publicKey(c); Post.store(c).edit().clear().commit(); assertEquals(pub, Push.publicKey(c));       // つなぎ直しても鍵は同じ
+    }
+    @Test public void 記録アプリの通知を歓声に差し替える() {
+        Post.store(c).edit().clear().commit();
+        String t = "🎉 見本さんが試合出場します！";
+        StatusBarNotification a = new StatusBarNotification("org.chromium.webapk.a1", "x", 1, "p#cheer", 1, 1, 0, n(t, "vs 見本高校").build(), UserHandle.getUserHandleForUid(0), System.currentTimeMillis());
+        assertTrue(l.swap(a)); assertTrue(l.swap(a));
+        List<Notification> all = shadowOf(c.getSystemService(NotificationManager.class)).getAllNotifications();
+        assertEquals(1, all.size()); assertEquals("cheer1", all.get(0).getChannelId()); assertEquals(t, all.get(0).extras.getString("android.title"));
+        assertNull(Cheer.fromPage("com.android.chrome", "p#https://other.example#0x", n(t, "x").build()));
+        assertNotNull(Cheer.fromPage("com.android.chrome", "p#https://akihito-sketch.github.io#0cheer", n(t, "x").build()));
+        assertNull(Cheer.fromPage("org.chromium.webapk.a1", "t", n("ほかの知らせ", "x").build()));
+        assertNull(Cheer.fromPage("com.example.mail", "t", n(t, "x").build()));
+    }
     MainActivity open(String url) {
         Uri u = new Uri.Builder().scheme("shiailine").authority("setup").appendQueryParameter("u", url).appendQueryParameter("k", "KEY").appendQueryParameter("g", G).build();
         return Robolectric.buildActivity(MainActivity.class, new Intent(Intent.ACTION_VIEW, u)).setup().get();

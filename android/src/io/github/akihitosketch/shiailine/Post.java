@@ -96,8 +96,12 @@ final class Post {
         }
     }
 
+    /** アプリの名前。作るときに決める */
+    static String label(Context c) { return String.valueOf(c.getApplicationInfo().loadLabel(c.getPackageManager())); }
+
     static void flushSoon(Context c) {
         final Context app = c.getApplicationContext();
+        if (!store(c).getString("news", "").isEmpty()) new Thread(new Runnable() { @Override public void run() { if (!Push.flush(app)) later(app); } }).start();   // 家族への知らせは、スプシに送るのを待たない
         new Thread(new Runnable() { @Override public void run() { flush(app); } }).start();
     }
 
@@ -110,7 +114,7 @@ final class Post {
         NotificationManager m = c.getSystemService(NotificationManager.class);
         m.createNotificationChannel(new NotificationChannel("alert", "確かめてほしい連絡", NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(Intent.ACTION_VIEW, Uri.parse(PAGE)), PendingIntent.FLAG_IMMUTABLE);
-        m.notify((int) (System.currentTimeMillis() / 1000), new Notification.Builder(c, "alert").setSmallIcon(R.drawable.bell).setContentTitle("試合の通知係")
+        m.notify((int) (System.currentTimeMillis() / 1000), new Notification.Builder(c, "alert").setSmallIcon(R.drawable.bell).setContentTitle(label(c))
             .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build());
     }
 
@@ -122,6 +126,11 @@ final class Post {
 
     /** 窓口は、受け取ったあと別の場所(Google)に返事を置く。そこを読みに行く */
     static String http(String url, String body) throws IOException {
+        String reply = http(url, body, 100000);
+        // 窓口の言い方は、前の仕組み(設定ファイル)のもの
+        return reply.contains("設定ファイル") ? "つなぎ直しが必要です。記録アプリの「取込」から「つなぐ」を押してください" : reply;
+    }
+    static String http(String url, String body, int max) throws IOException {
         byte[] raw = body.getBytes(StandardCharsets.UTF_8);
         HttpURLConnection h = open(url);
         try {
@@ -139,12 +148,11 @@ final class Post {
             if (code != 200) throw new IOException("HTTP " + code);
             InputStream in = h.getInputStream();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            for (int n; (n = in.read(buf)) > 0 && out.size() < 100000; ) out.write(buf, 0, n);
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0 && out.size() < max; ) out.write(buf, 0, n);
             String reply = new String(out.toByteArray(), StandardCharsets.UTF_8).trim();
             if (reply.isEmpty() || reply.startsWith("<")) throw new IOException("reply");   // Googleの混雑などの画面
-            // 窓口の言い方は、前の仕組み(設定ファイル)のもの
-            return reply.contains("設定ファイル") ? "つなぎ直しが必要です。記録アプリの「取込」から「つなぐ」を押してください" : reply;
+            return reply;
         } finally { h.disconnect(); }
     }
 

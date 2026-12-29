@@ -102,7 +102,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #moveTo { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; } #moveTo button { color:#2b1a22; }
 #moveText { font-size:14px; }
 dialog { border:0; border-radius:12px; width:min(94vw,460px); padding:16px; color:inherit; } dialog::backdrop { background:#0008; }
-#party { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border-radius:0; color:#fff; background:linear-gradient(160deg,#dc3f80,#7d0f3d 75%); overflow:hidden; } #confetti { position:absolute; inset:0; pointer-events:none; } #party[open] { display:grid; place-items:center; text-align:center; } #party > div { position:relative; padding:20px; } #partyMark { font-size:84px; line-height:1; margin:0; } #partyName { font-size:30px; font-weight:800; margin:14px 0 8px; } #party h2 { margin:0 0 28px; padding:10px 20px; border-radius:14px; color:#2b1a22; font-size:30px; line-height:1.4; } #party button { color:#2b1a22; background:#fff; font-weight:700; font-size:18px; padding:10px 26px; } #partyMute { margin-left:8px; }
+#party { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border-radius:0; color:#fff; background:linear-gradient(160deg,#dc3f80,#7d0f3d 75%); overflow:hidden; } #confetti { position:absolute; inset:0; pointer-events:none; } #party[open] { display:grid; place-items:center; text-align:center; } #party > div { position:relative; padding:20px; } #partyMark { font-size:84px; line-height:1; margin:0; } #partyName { font-size:30px; font-weight:800; margin:14px 0 8px; } #party h2 { margin:0 0 28px; padding:10px 20px; border-radius:14px; color:#2b1a22; font-size:30px; line-height:1.4; } #party h2 small { display:block; font-size:18px; } #party button { color:#2b1a22; background:#fff; font-weight:700; font-size:18px; padding:10px 26px; } #partyMute { margin-left:8px; }
 dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; min-height:44px; } .check input { width:22px; height:22px; }
 #editErr { color:#7d1a10; margin:6px 0; }
 #histBox { margin-top:12px; } #hist li,#editHist { font-size:14px; } #editHist { margin-top:12px; } #histMore { margin-top:8px; }
@@ -174,15 +174,19 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     </div>
     <div class="edit"><h2>LINEの取り込み履歴</h2><div id="talks"></div></div>
     <h2>そのほか</h2>
-    <details id="noteBox" class="edit"><summary>LINEの通知を自動で受け取る</summary>
-      <p>試合の通知係は、LINEの保護者会の通知だけをスプシに送り、注目選手が試合に出るときに歓声つきで知らせる、別の小さなアプリです。無料で、広告も期限もありません。</p>
-      <h3>1. スマホに入れて、許可を押す</h3>
-      <a id="noteApk" class="go link" href="shiai-line.apk?v=2" download="shiai-line.apk">通知係をダウンロード</a>
-      <p>前の通知係が入っていても、消さずにそのまま上から入れられます(新しい版は 1.1)。入れたら、下の「つなぐ」をもう一度押してください。</p>
-      <h3>2. つなぐ</h3>
+    <details id="noteBox" class="edit"><summary>試合出場のお知らせ・LINEの自動受け取り</summary>
+      <h3>1. アプリを入れる(お知らせを受けるスマホ全部)</h3>
+      <p>試合に出るときに、歓声を鳴らして知らせるアプリです。無料で、広告も期限もありません。前のものが入っていても、消さずにそのまま入れられます。入れたら開いて、許可を上から順に押してください。</p>
+      <a id="noteApk" class="go link" href="shiai-line.apk?v=3" download="shiai-line.apk"></a>
+      <h3>2. 家族のスマホ: 通知を許可する</h3>
+      <p id="tellText"></p>
+      <button id="tellOn" class="go">このスマホに出場の通知を届ける</button>
+      <button id="tellOff" hidden>このスマホに届けるのをやめる</button>
+      <h3>3. 保護者会のLINEが届くスマホ(1台だけ): つなぐ</h3>
+      <p>LINEの保護者会の通知だけをスプシに送り、出場が分かると、2の家族のスマホにも知らせます。</p>
       <label for="noteGroup">読むグループ名(LINEの通知に出るとおりに)</label><input id="noteGroup" maxlength="80">
       <a id="noteLink" class="go link" aria-disabled="true">準備中…</a>
-      <p id="noteHow">通知係を入れてから押してください。つなぐ情報には送るための鍵が入っています。</p>
+      <p id="noteHow">アプリを入れてから押してください。つなぐ情報には、このアプリに入るための鍵が入っています。</p>
     </details>
     <details id="oldBox" class="edit"><summary>出場記録をまとめて取り込む</summary>
       <label for="oldText">スプシで「年・月・日・相手・出場時間帯…」の行を選んでコピーし、ここに貼る。「日付,相手…」の形の文でも可。同じ試合は新しい内容に直ります</label>
@@ -391,7 +395,7 @@ let all = { players: [], groups: [], slots: [], matches: [], history: [], focus:
 // 窓口(GAS)のURL。共有されていない人が開いても、データは返らない。
 const LOGIN_URL = 'https://script.google.com/macros/s/AKfycbxsA9fPMej373jaOFQ-rKiRWOiX4Z8t-dvDu2ZY0sY8P6VLHcFfBt-BWjWLE_6cwSa2Jw/exec';
 const DATA_URL = 'https://script.google.com/macros/s/AKfycbwk431T7iO11GH8uxZVFGTJ5TYZdFXvMvbcBly1LHCvNQLhbRolmDahPrblG5hGHl-oig/exec';
-const LS = { pass: 'fmt_pass', cache: 'fmt_snap' };
+const LS = { pass: 'fmt_pass', cache: 'fmt_snap', cheered: 'fmt_cheered', tell: 'fmt_tell' };
 let role = 'view', opened = false, snap = null, sent = 0, taken = 0;
 
 let queue = [], saving = null;   // 保存を待っている入れ替えと、その保存
@@ -516,7 +520,7 @@ $('qrGo').onclick = () => work('QRコードを作成中…', async () => {
 $('qrClose').onclick = () => $('qr').close();
 $('qr').onclose = () => { clearTimeout(qrTimer); $('qrBox').replaceChildren(); };
 window.addEventListener('hashchange', () => { if (/^#t=/.test(location.hash)) location.reload(); });
-$('logout').onclick = () => { if (confirm('この端末からログアウトし、保存してある名簿も消しますか？')) { forget(); if (window.caches) caches.delete('share-inbox'); say(''); } };
+$('logout').onclick = () => { if (confirm('この端末からログアウトし、保存してある名簿も消しますか？')) { if (tellState().on) pushOff().catch(() => {}); localStorage.removeItem(LS.tell); forget(); if (window.caches) caches.delete('share-inbox'); say(''); } };
 
 function say(text, err) {
   $('msg').textContent = text || '';
@@ -692,7 +696,41 @@ async function takeNotes() {
   }
   return [made && made + '試合を取り込みました', added && added + '試合に続きを足しました', bad && bad + '試合は確かめが必要です。「取込」の「LINEの取り込み履歴」から開いてください'].filter(Boolean).join('。');
 }
-// 通知係(android/)に、送り先・鍵・グループ名を渡すリンク。押した直後に開けるよう、鍵は欄を開いたときに取っておく
+// ---- 試合出場のお知らせ(この端末で受け取る) ----
+// 端末ごとの覚え書き {id, on: 受け取る, line: LINEをつないだ端末}
+const tellState = () => { try { return JSON.parse(localStorage.getItem(LS.tell)) || {}; } catch (e) { return {}; } };
+const tellSave = o => localStorage.setItem(LS.tell, JSON.stringify({ ...tellState(), ...o }));
+function drawTell() {
+  const s = tellState(), can = 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator, key = all.push && all.push.key;
+  const on = !!s.on && can && Notification.permission === 'granted';
+  $('noteApk').textContent = (all.appName || '試合報告') + 'アプリを入れる';
+  $('tellText').textContent = s.line ? 'このスマホは3でつないであるので、押さなくて大丈夫です。' : on ? '✓ 試合に出ると分かったとき、このスマホに通知が届きます。'
+    : !can ? 'この画面ではお知らせを受け取れません。ホーム画面に入れたアプリか、Chromeで開いてください。' : !key ? '先に、保護者会のLINEが届くスマホで、3の「つなぐ」を押してください。' : '試合に出ると分かったとき、記録アプリを閉じていても通知が届くようにします。押して「許可」を選べば終わりです。LINEの設定は要りません。';
+  $('tellOn').hidden = s.line || on || !can || !key; $('tellOff').hidden = !on;
+}
+// 窓口に覚えてもらう。報告アプリの鍵が変わっていれば、登録し直す
+async function pushOn(ask) {
+  if (ask && await Notification.requestPermission() !== 'granted') throw new Error('通知が許可されていません。スマホの設定で、このアプリの通知を許可してください');
+  const reg = await navigator.serviceWorker.ready, key = Uint8Array.from(atob(all.push.key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && String(new Uint8Array(sub.options.applicationServerKey || [])) !== String(key)) { await sub.unsubscribe(); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const j = sub.toJSON(), id = tellState().id || crypto.randomUUID();
+  tellSave({ id });
+  await call('apiPushTo', id, { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
+  tellSave({ on: true });
+}
+async function pushOff() {
+  const s = tellState();
+  tellSave({ on: false });
+  const reg = await navigator.serviceWorker.getRegistration(), sub = reg && reg.pushManager && await reg.pushManager.getSubscription();
+  if (sub) await sub.unsubscribe();
+  if (s.id && localStorage.getItem(LS.pass)) await call('apiPushTo', s.id, null);
+}
+$('tellOn').onclick = () => work('設定中…', async () => { await pushOn(true); drawTell(); return 'このスマホに通知が届くようにしました'; });
+$('tellOff').onclick = () => work('設定中…', async () => { await pushOff(); drawTell(); return '通知を止めました'; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'news' && localStorage.getItem(LS.pass) && !busy) refresh(); });
+// 報告アプリ(android/)に、送り先・鍵・グループ名を渡すリンク。押した直後に開けるよう、鍵は欄を開いたときに取っておく
 let noteKey = '';
 function noteWho() {
   const f = all.focus;
@@ -704,16 +742,18 @@ function noteWho() {
   return { no: f.number, name: givenName(f.name), cups: cups.join('|') };
 }
 // who は出場を知らせる選手 {no, name, cups}。cups は「始まり_終わり_その選手の番号_大会の全番号」を | でつないだもの
-function noteLink_(url, key, group, back, who) {
-  const q = Object.entries({ u: url, k: key, g: group, ...(who ? { n: who.no, w: who.name, c: who.cups } : {}) }).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+// pass は通行証。報告アプリが、お知らせを受け取る端末の一覧を読むのに使う
+function noteLink_(url, key, group, back, who, pass) {
+  const q = Object.entries({ u: url, k: key, g: group, ...(pass ? { p: pass } : {}), ...(who ? { n: who.no, w: who.name, c: who.cups } : {}) }).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   return `intent://setup?${q}#Intent;scheme=shiailine;package=io.github.akihitosketch.shiailine;S.browser_fallback_url=${encodeURIComponent(back)};end`;
 }
 function drawNote(err) {
   const a = $('noteLink'), group = $('noteGroup').value.trim(), phone = /Android/.test(navigator.userAgent), ok = phone && noteKey && group.length > 1;
   a.textContent = !phone ? 'Androidのスマホで開いてください' : err || (!noteKey ? '準備中…' : group.length < 2 ? 'グループ名を入れてください' : 'つなぐ');
   a.setAttribute('aria-disabled', !ok);
-  if (ok) a.href = noteLink_(DATA_URL, noteKey, group, location.href.split('#')[0], noteWho()); else a.removeAttribute('href');
+  if (ok) a.href = noteLink_(DATA_URL, noteKey, group, location.href.split('#')[0], noteWho(), localStorage.getItem(LS.pass)); else a.removeAttribute('href');
 }
+$('noteLink').onclick = () => { if ($('noteLink').href) { if (tellState().on) pushOff().catch(() => {}); tellSave({ line: true }); drawTell(); } };
 $('noteGroup').oninput = () => drawNote();
 $('noteBox').ontoggle = async () => {
   if (!$('noteBox').open) return;
@@ -1061,6 +1101,7 @@ async function refresh() {
   const before = snap.whole && snap.rev;
   try {
     await post({ fn: 'load' });
+    if (tellState().on && all.push && Notification.permission === 'granted') pushOn(false).then(() => {}, () => {});   // 登録が切れていれば、入れ直す
     let made = false;
     if (role === 'edit') while (await call('apiInit')) { made = true; if (!busy) say('LINEの履歴から試合情報を作成しています…(操作は続けられます)'); }   // 新しい版で増えた列も足す
     if (made && !busy) say('LINEの履歴から試合情報を作成しました');
@@ -1101,6 +1142,8 @@ function setAll(d) {
   drawHistory();
   focusStale = false;
   drawFocus();
+  drawTell();
+  if (snap && snap.whole) setTimeout(cheerPlayed, 400);
 }
 function drawYear() {
   const n = g => all.players.filter(p => Number((p.grade.normalize('NFKC').match(/[1-3]/) || [0])[0]) === g).length;
@@ -1628,21 +1671,35 @@ async function setGroups(list, date) {
   const rank = () => { const p = all.focus && all.players.find(x => x.number && x.number === all.focus.number); return p && team_(p.group) ? all.groups.findIndex(g => g.name === p.group) : -1; };
   const was = rank();
   setAll(await call('apiSetGroups', list, date));
-  const now = rank();
-  if (was > now && now >= 0) await party(team_(all.groups[now].name), all.groups[now].color);
+  const now = rank(), team = now >= 0 && team_(all.groups[now].name);
+  if (was > now && now >= 0) await party(givenName(all.focus.name) + 'さん', [team + '昇格', 'おめでとう！'], all.groups[now].color);
+}
+// 注目選手の出た試合の記録ができたら祝う。今日ときのうの試合だけで、この端末では1試合に1回
+function cheerPlayed() {
+  const f = all.focus;
+  if (!f || !f.name) return;
+  const today = today_(), from = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+  const seen = JSON.parse(localStorage.getItem(LS.cheered) || '[]'), mark = m => m.date + '|' + (m.title || m.opponent || '');
+  const list = f.matches.filter(m => m.played && m.date >= from && m.date <= today && !seen.includes(m.id) && !seen.includes(mark(m)));
+  if (!list.length) return;
+  if (busy || saving || picked || document.querySelector('dialog[open]')) { clearTimeout(cheerPlayed.timer); cheerPlayed.timer = setTimeout(cheerPlayed, 1500); return; }
+  localStorage.setItem(LS.cheered, JSON.stringify([...seen, ...list.flatMap(m => [m.id, mark(m)])].slice(-60)));
+  const foes = [...new Set(list.map(m => m.opponent || (m.old ? m.title : '')).filter(Boolean))];
+  party(givenName(f.name) + 'さんが', ['試合出場', 'しました！', ...(foes.length ? ['vs ' + foes.join('、')] : [])], '#fff');
 }
 const CHEER = 'cheer.mp3';   // お祝いの歓声
 const givenName = name => nameParts({ name })[1] || name;
-function party(team, color) {
+// lines は大きな文字の1行目と2行目、あれば小さな3行目
+function party(name, lines, color) {
   const box = $('party'), cv = $('confetti'), c = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  $('partyName').textContent = givenName(all.focus.name) + 'さん';
-  $('partyText').replaceChildren(team + '昇格', el('br'), 'おめでとう！');
+  $('partyName').textContent = name;
+  $('partyText').replaceChildren(lines[0], el('br'), lines[1], ...(lines[2] ? [el('small', lines[2])] : []));
   $('partyText').style.background = color;
   const sound = CHEER && new Audio(CHEER);
-  $('partyMute').hidden = !sound;
-  $('partyMute').onclick = () => { sound.pause(); $('partyMute').hidden = true; };
+  const ring = () => sound.play().then(() => { $('partyMute').textContent = '音を止める'; $('partyMute').onclick = () => { sound.pause(); $('partyMute').hidden = true; }; });
+  $('partyMute').hidden = !sound; $('partyMute').textContent = '音を止める';
   box.showModal();
-  if (sound) { sound.onended = () => { $('partyMute').hidden = true; }; sound.play().catch(() => { $('partyMute').hidden = true; }); }
+  if (sound) { sound.onended = () => { $('partyMute').hidden = true; }; ring().catch(() => { $('partyMute').textContent = '歓声を鳴らす'; $('partyMute').onclick = () => ring().catch(() => {}); }); }   // 開いた直後は、押すまで音を出せない端末がある
   cv.width = innerWidth; cv.height = innerHeight;
   const bits = Array.from({ length: 160 }, (_, i) => ({ x: Math.random() * cv.width, y: -Math.random() * cv.height, v: 2 + Math.random() * 3, w: 6 + Math.random() * 7, a: Math.random() * 6, s: Math.random() * .2 - .1, c: ['#ffd400', '#e6257c', '#1f8fff', '#24c26a', '#fff', color][i % 6] }));
   const end = Date.now() + 9000;
@@ -2056,7 +2113,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/29 09:21';   // npm run stamp が入れる
+const VERSION = '12/29 10:34';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

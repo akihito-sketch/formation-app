@@ -119,7 +119,30 @@ final class Cheer {
     static void look(Context c, Note n, long at) {
         if (System.currentTimeMillis() - at > 3600000L) return;   // 古い通知では鳴らさない
         String[] t = check(Post.store(c), n.big.length() > n.text.length() ? n.big : n.text, at);
-        if (t != null) show(c, t[0], t[1]);
+        if (t == null) return;
+        ring(c, t[0], t[1]);
+        Push.later(c, t[0], t[1]);
+    }
+
+    /** 同じ知らせで2度は鳴らさない */
+    static boolean ring(Context c, String title, String text) {
+        SharedPreferences s = Push.keys(c);
+        String mark = title + "\n" + text;
+        long now = System.currentTimeMillis();
+        if (mark.equals(s.getString("rang", "")) && Math.abs(now - s.getLong("rangAt", 0)) < SAME) return false;
+        s.edit().putString("rang", mark).putLong("rangAt", now).commit();
+        show(c, title, text);
+        return true;
+    }
+
+    /** 記録アプリ(ブラウザ)が出した出場の通知なら、{題名, 本文}。家族のスマホでは、これを歓声つきに差し替える */
+    static String[] fromPage(String pkg, String tag, Notification n) {
+        boolean app = pkg.startsWith("org.chromium.webapk."), web = pkg.equals("com.android.chrome") || pkg.equals("com.sec.android.app.sbrowser") || pkg.equals("com.microsoft.emmx");
+        if (!app && !web || n.extras == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return null;
+        CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE), b = n.extras.getCharSequence(Notification.EXTRA_TEXT), sub = n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+        String title = t == null ? "" : t.toString(), site = Uri.parse(Post.PAGE).getHost();
+        if (!title.startsWith("🎉 ") || !title.contains("出場") || !(app || (tag + " " + sub).contains(site))) return null;
+        return new String[] { title, b == null ? "" : b.toString() };
     }
 
     static void show(Context c, String title, String text) {

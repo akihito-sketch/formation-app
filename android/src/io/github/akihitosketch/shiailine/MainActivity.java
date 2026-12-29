@@ -45,26 +45,32 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); setup(i); }
-    @Override protected void onResume() { super.onResume(); draw(); if (Post.ready(this)) Post.flushSoon(this); }
+    @Override protected void onResume() { super.onResume(); draw(); if (Post.ready(this)) { Post.flushSoon(this); if (!Post.store(this).getBoolean("told", false)) announce(); } }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { draw(); }
 
     /** 記録アプリの「つなぐ」から開かれたとき。中身を見せて、OKで決める */
     void setup(Intent i) {
         Uri u = i == null ? null : i.getData();
         if (u == null || !"shiailine".equals(u.getScheme())) return;
-        final String url = u.getQueryParameter("u"), key = u.getQueryParameter("k"), group = u.getQueryParameter("g"), no = part(u, "n"), name = part(u, "w"), cups = part(u, "c");
+        final String url = u.getQueryParameter("u"), key = u.getQueryParameter("k"), group = u.getQueryParameter("g"), pass = part(u, "p"), no = part(u, "n"), name = part(u, "w"), cups = part(u, "c");
         setIntent(new Intent());
         if (!Post.goodUrl(url) || key == null || key.isEmpty() || Note.flat(group).length() < 2) {
             new AlertDialog.Builder(this).setMessage("設定を読めませんでした。記録アプリの「取込」から、もう一度「つなぐ」を押してください").setPositiveButton("閉じる", null).show();
             return;
         }
         new AlertDialog.Builder(this).setTitle("この設定でつなぎますか?")
-            .setMessage("送る通知\nLINEの「" + group.trim() + "」だけ\n\n送り先\n試合記録のスプシ\n\n" + (name.isEmpty() ? "" : "出場のお知らせ\n" + name + "さん(" + no + "番)\n\n") + "記録アプリの「つなぐ」を自分で押したときだけ、OKを押してください。")
+            .setMessage("送る通知\nLINEの「" + group.trim() + "」だけ\n\n送り先\n試合記録のスプシ\n\n" + (name.isEmpty() ? "" : "出場のお知らせ\n" + name + "さん(" + no + "番)。通知を許可した家族のスマホにも知らせます\n\n") + "記録アプリの「つなぐ」を自分で押したときだけ、OKを押してください。")
             .setNegativeButton("やめる", null)
             .setPositiveButton("OK", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) {
-                Post.store(MainActivity.this).edit().clear().putString("url", url).putString("key", key).putString("group", group.trim()).putString("no", no).putString("name", name).putString("cups", cups).commit();
-                draw();
+                Post.store(MainActivity.this).edit().clear().putString("url", url).putString("key", key).putString("group", group.trim()).putString("no", no).putString("name", name).putString("cups", cups).putString("pass", pass).commit();
+                draw(); announce();
             } }).show();
+    }
+
+    /** 家族のスマホが登録できるように、公開鍵をスプシに書く */
+    private void announce() {
+        if (Post.store(this).getString("pass", "").isEmpty()) return;
+        new Thread(new Runnable() { @Override public void run() { Push.announce(MainActivity.this); runOnUiThread(new Runnable() { @Override public void run() { draw(); } }); } }).start();
     }
 
     private static String part(Uri u, String key) { String v = u.getQueryParameter(key); return v == null ? "" : v.trim(); }
@@ -79,11 +85,12 @@ public class MainActivity extends Activity {
     void draw() {
         final SharedPreferences s = Post.store(this);
         page.removeAllViews();
-        text("試合の通知係", 24, INK, true);
-        boolean all = canRead() && canTell() && free() && Post.ready(this);
-        text(all ? "✓ 準備は全部終わっています。この画面は閉じて大丈夫です。" : "上から順に押してください。✓が全部付いたら終わりです。", 15, all ? Color.rgb(10, 122, 60) : SUB, all);
+        text(Post.label(this), 24, INK, true);
+        final boolean line = Post.ready(this);
+        boolean all = canRead() && canTell() && free();
+        text(all ? line ? "✓ 準備は全部終わっています。この画面は閉じて大丈夫です。" : "✓ 家族のスマホは、ここまでで終わりです。LINEの保護者会が届くスマホだけ、下の4もしてください。" : "上から順に押してください。✓が全部付いたら終わりです。", 15, all ? Color.rgb(10, 122, 60) : SUB, all);
 
-        step(canRead(), "1. 通知を読む許可", "LINEの保護者会の通知だけを使います。ほかの通知は送りません。", "許可の画面を開く", new Runnable() { @Override public void run() { openListener(); } });
+        step(canRead(), "1. 通知を読む許可", "記録アプリの出場の通知と、LINEの保護者会の通知だけを使います。ほかの通知は見ずに捨てます。", "許可の画面を開く", new Runnable() { @Override public void run() { openListener(); } });
         if (!canRead()) {
             text("「制限付き設定」と出て押せないときは、下を押し、右上の「︙」→「制限付き設定を許可」を選んでから、もう一度上を押してください。", 13, SUB, false);
             button("アプリ情報を開く", false, new Runnable() { @Override public void run() { openInfo(); } });
@@ -95,15 +102,29 @@ public class MainActivity extends Activity {
         step(free(), "3. 電池の制限を外す", "スマホに途中で止められないようにします。", "許可する", new Runnable() { @Override public void run() {
             go(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
         } });
-        step(Post.ready(this), "4. 記録アプリとつなぐ", Post.ready(this) ? "読むグループ: " + s.getString("group", "") : "記録アプリの「取込」→「LINEの通知を自動で受け取る」→「つなぐ」を押します。", "記録アプリを開く", new Runnable() { @Override public void run() {
+        step(Post.ready(this), "4. 保護者会のLINEをつなぐ(1台だけ)", Post.ready(this) ? "読むグループ: " + s.getString("group", "") : "記録アプリの「取込」→「試合出場のお知らせ・LINEの自動受け取り」→「つなぐ」を押します。", "記録アプリを開く", new Runnable() { @Override public void run() {
             go(new Intent(Intent.ACTION_VIEW, Uri.parse(Post.PAGE)));
         } });
 
-        if (!Post.ready(this)) return;
         text("動きの確認", 18, INK, true);
+        if (!line) {
+            button("歓声を聞いてみる", false, new Runnable() { @Override public void run() { Cheer.show(MainActivity.this, "🎉 試合出場のお知らせ", "これは試しのお知らせです"); } });
+            return;
+        }
         button(testing ? "送信中…" : "試し送信", true, new Runnable() { @Override public void run() { test(); } });
         final String name = s.getString("name", "");
         if (!name.isEmpty()) button("出場のお知らせを試す(歓声が鳴ります)", false, new Runnable() { @Override public void run() { Cheer.show(MainActivity.this, "🎉 " + name + "さんが試合出場します！", "これは試しのお知らせです"); } });
+        if (!name.isEmpty() && !s.getString("pass", "").isEmpty()) button("家族のスマホにも試しに送る", false, new Runnable() { @Override public void run() {
+            Push.later(MainActivity.this, "🎉 " + name + "さんが試合出場します！", "これは試しのお知らせです(" + new SimpleDateFormat("H:mm:ss", Locale.JAPAN).format(new Date()) + ")");
+            s.edit().putString("family", "家族のスマホに送っています…").commit(); draw();
+            new Thread(new Runnable() { @Override public void run() {
+                boolean ok = Push.flush(MainActivity.this);
+                int n = s.getInt("sent", 0);
+                if (s.getString("family", "").endsWith("…")) s.edit().putString("family", !ok ? "送れませんでした。電波を確かめてください" : n == 0 ? "通知を許可した家族のスマホが、まだありません" : "家族のスマホ" + n + "台に送りました").commit();
+                runOnUiThread(new Runnable() { @Override public void run() { draw(); } });
+            } }).start();
+        } });
+        if (!s.getString("family", "").isEmpty()) text(s.getString("family", ""), 15, INK, false);
         long at = s.getLong("lastAt", 0);
         text(at == 0 ? "まだ何も送っていません" : new SimpleDateFormat("M/d H:mm", Locale.JAPAN).format(new Date(at)) + "  " + s.getString("last", ""), 15, INK, false);
         text("受け取ったLINEの通知: 保護者会 " + s.getInt("hit", 0) + "件、ほか " + s.getInt("other", 0) + "件(送っていません)", 13, SUB, false);

@@ -1,6 +1,7 @@
 package io.github.akihitosketch.shiailine;
 
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.SharedPreferences;
 import android.service.notification.NotificationListenerService;
@@ -10,7 +11,18 @@ import android.service.notification.StatusBarNotification;
 public class LineListener extends NotificationListenerService {
     static final String LINE = "jp.naver.line.android";
 
-    @Override public void onNotificationPosted(StatusBarNotification sbn) { if (take(sbn)) Post.flushSoon(this); }
+    @Override public void onNotificationPosted(StatusBarNotification sbn) { if (swap(sbn)) return; if (take(sbn)) Post.flushSoon(this); }
+
+    /** 記録アプリの出場の通知を、歓声つきのものに差し替える。お知らせを出せないスマホでは、元の通知を残す */
+    boolean swap(StatusBarNotification sbn) {
+        if (sbn == null) return false;
+        String[] t = Cheer.fromPage(sbn.getPackageName(), sbn.getTag(), sbn.getNotification());
+        if (t == null || !getSystemService(NotificationManager.class).areNotificationsEnabled()) return false;
+        if (System.currentTimeMillis() - sbn.getPostTime() > 3600000L) return true;
+        try { cancelNotification(sbn.getKey()); } catch (RuntimeException e) { /* 消せなくても鳴らす */ }
+        Cheer.ring(this, t[0], t[1]);
+        return true;
+    }
 
     /** つながったとき(再起動のあとなど)は、まだ出ている通知も見る */
     @Override public void onListenerConnected() {

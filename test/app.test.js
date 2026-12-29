@@ -1094,3 +1094,20 @@ test('図のない昔の記録も、書いてある時間帯から計算し、�
   g.call('apiImportHistory', '日付,試合カテゴリ,相手,出場時間帯\n2026/12/13,,B大学(リーガSファイナル),フル出場');   // カテゴリが空なら相手の欄から
   assert.equal(ms()[1][0], 80);
 });
+
+// ---- 出場のお知らせを受け取る端末 ----
+test('お知らせを受け取る端末を「設定」に覚え、外せる。閲覧者には渡さない', () => {
+  const g = app(), sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/a', p256dh: 'B', auth: 'C', ほか: 'x' };
+  assert.equal(g.call('apiLoad').push, null);
+  // 報告アプリは、窓口に直接1行足す
+  const t = g.login('owner@example.com') || g.login(g.shared.owner), snap = g.post(t, { fn: 'load' });
+  const row = (snap.sheets['設定'] || []).length + 1;
+  assert.equal(g.post(t, { fn: 'save', rev: snap.rev, ops: [['set', '設定', row, 1, [['PUSH', '{"key":"KEY"}']]]] }).ok, true);
+  assert.equal(g.call('apiLoad').push.key, 'KEY');
+  g.call('apiPushTo', 'device-01', sub);
+  const get = () => g.sheets['設定'].v.filter(r => r[0] === 'PUSH_TO_device-01').map(r => r[1]);
+  assert.deepEqual(get().map(x => JSON.parse(x)), [{ endpoint: sub.endpoint, p256dh: 'B', auth: 'C' }]);
+  g.call('apiPushTo', 'device-01', null);
+  assert.deepEqual(get(), ['']);
+  assert.throws(() => g.call('apiPushTo', '=x', sub), /端末/);
+});

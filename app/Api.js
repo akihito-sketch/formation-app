@@ -4,7 +4,7 @@
 var API_ = {
   apiLoad: false, apiTalk: true, apiTalkUndo: true, apiTalkAdd: true, apiTalkNotes: true, apiTalkMake: true, apiTalkSkip: true, apiTalkDrop: true, apiOpen: false,
   apiInit: true, apiCreate: true, apiSwap: true, apiSwaps: true, apiSavePlayer: true, apiMoveGroup: true, apiImportCsv: true,
-  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true, apiRename: true, apiKit: true, apiSetGroups: true, apiCupSave: true, apiCupDelete: true, apiCupPick: true
+  apiSetFocus: true, apiSaveRecord: true, apiNewYear: true, apiImportHistory: true, apiSeed: true, apiSaveOld: true, apiDeleteOld: true, apiRename: true, apiKit: true, apiSetGroups: true, apiCupSave: true, apiCupDelete: true, apiCupPick: true, apiPushTo: true
 };
 
 function apiTable_() {
@@ -12,8 +12,18 @@ function apiTable_() {
     apiLoad: apiLoad_, apiTalk: apiTalk_, apiTalkUndo: apiTalkUndo_, apiTalkAdd: apiTalkAdd_, apiTalkNotes: apiTalkNotes_, apiTalkMake: apiTalkMake_, apiTalkSkip: apiTalkSkip_, apiTalkDrop: apiTalkDrop_, apiOpen: apiOpen_, apiInit: apiInit_, apiCreate: apiCreate_, apiSwap: apiSwap_, apiSwaps: apiSwaps_,
     apiSavePlayer: apiSavePlayer_, apiMoveGroup: apiMoveGroup_, apiImportCsv: apiImportCsv_,
     apiSetFocus: apiSetFocus_, apiSaveRecord: apiSaveRecord_, apiNewYear: apiNewYear_,
-    apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_, apiRename: apiRename_, apiKit: apiKit_, apiSetGroups: apiSetGroups_, apiCupSave: apiCupSave_, apiCupDelete: apiCupDelete_, apiCupPick: apiCupPick_
+    apiImportHistory: apiImportHistory_, apiSeed: apiSeed_, apiSaveOld: apiSaveOld_, apiDeleteOld: apiDeleteOld_, apiRename: apiRename_, apiKit: apiKit_, apiSetGroups: apiSetGroups_, apiCupSave: apiCupSave_, apiCupDelete: apiCupDelete_, apiCupPick: apiCupPick_, apiPushTo: apiPushTo_
   };
+}
+
+// お知らせを受け取る端末を覚える。報告アプリ(android/)がここを読んで、1台ずつに送る。sub が空なら外す
+function apiPushTo_(id, sub) {
+  if (!/^[\w-]{8,40}$/.test(id)) throw new Error('端末の番号が正しくありません');
+  saveSetting_('PUSH_TO_' + id, sub ? JSON.stringify({ endpoint: String(sub.endpoint), p256dh: String(sub.p256dh), auth: String(sub.auth) }) : '');
+}
+// 報告アプリがつながったときに書く {key: 送る側の公開鍵}
+function pushInfo_() {
+  try { return JSON.parse(setting_('PUSH') || 'null'); } catch (e) { return null; }
 }
 
 // 足りないシートと列を作る。あるデータは変えない。
@@ -101,6 +111,8 @@ function load_(book, role) {
     history: readHistory_(book),
     slots: readSlots_(book),
     cups: readCups_(book),
+    push: pushInfo_(),
+    appName: setting_('APP_NAME'),   // 報告アプリの名前。校名が入るので「設定」シートに置く
     talks: role === 'edit' ? readTalks_(book) : [],
     matches: readMatches_(book).map(function (m) {
       return { id: m.id, date: m.date, title: m.title, opponent: m.opponent };

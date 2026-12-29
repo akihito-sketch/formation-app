@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.akihitosketch.shiailine" android:versionCode="2" android:versionName="1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.akihitosketch.shiailine" android:versionCode="3" android:versionName="1.2">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-  <application android:label="試合の通知係" android:icon="@mipmap/icon" android:allowBackup="false" android:supportsRtl="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+  <application android:label="@string/app_name" android:icon="@mipmap/icon" android:allowBackup="false" android:supportsRtl="false" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
@@ -18,7 +18,7 @@
         <data android:scheme="shiailine" android:host="setup" />
       </intent-filter>
     </activity>
-    <service android:name=".LineListener" android:exported="true" android:label="試合の通知係" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+    <service android:name=".LineListener" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
       <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
     </service>
     <service android:name=".RetryJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
