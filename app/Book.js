@@ -87,10 +87,13 @@ function nowText_() {
 }
 
 // 写しの上で1つの操作を行い、答えと、窓口に送る変更を返す。途中で失敗すれば何も送らない。
-function run_(snap, role, fn, args) {
+// before は、まだ送り終わっていない操作 [{fn, args}]。先に行ったものとして計算し、ops には混ぜない
+function run_(snap, role, fn, args, before) {
   if (!Object.prototype.hasOwnProperty.call(API_, fn)) throw new Error('知らない操作です');
   if (API_[fn] && role !== 'edit') throw new Error('見るだけの人は変更できません');
   BOOK_ = new LocalBook_(snap);
+  (before || []).forEach(function (b) { apiTable_()[b.fn].apply(null, b.args); });
+  BOOK_.ops.length = 0;
   var value = apiTable_()[fn].apply(null, fn === 'apiLoad' ? [role] : args || []);
   return { value: value, ops: BOOK_.ops };
 }

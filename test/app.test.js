@@ -1155,3 +1155,17 @@ test('同じ日の試合は、シートで後にあるものを上に出す', ()
   g.call('apiCreate', '10:00 連絡者 TRM vs連絡の試合\n80.58.33.42.34.48.39.18.43.96.75', '2026-12-23');
   assert.deepEqual(g.call('apiLoad').focus.matches.map(m => m.opponent || m.title), ['連絡の試合', '二つ目', '一つ目', '前の日']);
 });
+
+test('まだ送り終わっていない操作を、先に行ったものとして計算できる', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  g.call('apiImportHistory', '日付,試合カテゴリ,相手,出場時間帯\n2026/12/19,TRM,一つ目,前半\n2026/12/23,TRM,二つ目,前半');
+  const t = g.login('editor@example.com'), snap = g.post(t, { fn: 'load' }), first = snap.sheets['出場履歴'].length;
+  const [b, a] = plain(g.run_(snap, 'edit', 'apiLoad', []).value).focus.matches;
+  const before = [{ fn: 'apiDeleteOld', args: [{ id: a.id, date: a.date, title: a.title }] }];
+  const r = g.run_(snap, 'edit', 'apiLoad', [], before);
+  assert.deepEqual(plain(r.value).focus.matches.map(m => m.title), ['二つ目']);
+  assert.deepEqual(plain(r.ops), []);   // 先の操作は、送る変更に混ぜない
+  assert.equal(snap.sheets['出場履歴'].length, first);   // 元の写しは変えない
+  assert.throws(() => g.run_(snap, 'edit', 'apiDeleteOld', [{ id: b.id, date: b.date, title: b.title }], before), /記録が変わっています/);
+});

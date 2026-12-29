@@ -32,8 +32,9 @@ button:focus-visible { outline:3px solid #2b7de9; outline-offset:1px; }
 details { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:10px; }
 summary { cursor:pointer; font-weight:700; min-height:28px; }
 #msg { position:sticky; top:0; z-index:5; padding:10px 12px; border-radius:8px; margin-bottom:10px; background:#fde3ec; }
-#msg.wait::before, #tip.wait::before { content:''; display:inline-block; width:14px; height:14px; margin-right:9px; vertical-align:-2px; border:2.5px solid #c4256a; border-right-color:transparent; border-radius:50%; animation:spin .8s linear infinite; } @keyframes spin { to { transform:rotate(1turn); } }
-#tip { position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:9; width:max-content; max-width:calc(100vw - 32px); padding:11px 18px; border-radius:99px; background:#2b1a22; color:#fff; font-weight:700; font-size:15px; box-shadow:0 4px 16px #0006; pointer-events:none; } #tip.wait::before { border-color:#ff8dbb; border-right-color:transparent; } #tip.err { background:#7d1a10; border-radius:14px; }
+#msg.wait::before, #tip.wait::before, #keep.wait::before { content:''; display:inline-block; width:14px; height:14px; margin-right:9px; vertical-align:-2px; border:2.5px solid #c4256a; border-right-color:transparent; border-radius:50%; animation:spin .8s linear infinite; } @keyframes spin { to { transform:rotate(1turn); } }
+#tip { position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:9; width:max-content; max-width:calc(100vw - 32px); padding:11px 18px; border-radius:99px; background:#2b1a22; color:#fff; font-weight:700; font-size:15px; box-shadow:0 4px 16px #0006; pointer-events:none; } #tip.wait::before, #keep.wait::before { border-color:#ff8dbb; border-right-color:transparent; } #tip.err { background:#7d1a10; border-radius:14px; }
+#keep { position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:10; width:max-content; max-width:calc(100vw - 32px); padding:11px 18px; border:0; border-radius:99px; background:#2b1a22; color:#fff; font-weight:700; font-size:15px; box-shadow:0 4px 16px #0006; } #keep.err { background:#7d1a10; } body.keeping #tip { bottom:calc(72px + env(safe-area-inset-bottom)); }
 #msg.err { background:#fbe3e0; color:#7d1a10; }
 #warn { background:#fff3df; color:var(--warn); border-radius:8px; padding:8px 12px 8px 30px; margin:8px 0; font-size:14px; }
 .tabs { display:flex; gap:6px; margin:10px 0; } .tabs button { flex:1; padding:8px 4px; }
@@ -129,6 +130,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
 <main>
   <div id="msg" role="status" hidden></div>
   <div id="tip" role="status" hidden></div>
+  <button type="button" id="keep" aria-live="polite" hidden></button>
 
   <div id="login" hidden>
     <b>はじめに合言葉を入れてください</b>
@@ -411,7 +413,8 @@ const DATA_URL = 'https://script.google.com/macros/s/AKfycbwk431T7iO11GH8uxZVFGT
 const LS = { pass: 'fmt_pass', cache: 'fmt_snap', cheered: 'fmt_cheered', tell: 'fmt_tell' };
 let role = 'view', opened = false, snap = null, sent = 0, taken = 0;
 
-let queue = [], saving = null;   // 保存を待っている入れ替えと、その保存
+let queue = [], queueId = '', saving = null;   // 保存を待っている入れ替えと、その試合、いま送っている保存
+let jobs = [], lost = [];   // 裏で送るのを待っている追加記述 [{fn, args, done, again}] と、送れなかったもの
 async function post(body) {
   const n = ++sent;
   let r;
@@ -442,6 +445,7 @@ function take(r) {
 }
 // 手元の写しの上で操作し、変更があれば窓口に送る。先に変えた人がいれば、最新の写しでやり直す
 async function call(fn, ...args) {
+  if (fn === 'apiOpen' && jobs.length && !queue.length) return run_(snap, role, fn, args, jobs).value;   // 追加記述を送っている間も、試合は待たずに開ける
   while (saving) await saving;   // 入れ替えの保存が残っていれば、先に済ませる
   return callNow(fn, ...args);
 }
@@ -463,7 +467,7 @@ function forget() {
   localStorage.removeItem(LS.pass);
   localStorage.removeItem(LS.cache);
   endTalk();
-  data = null; history = []; opened = false; snap = null; queue = []; tip('');
+  data = null; history = []; opened = false; snap = null; queue = []; jobs = []; lost = []; tip(''); keep('');
   $('view').hidden = true;
   setAll({ title: '試合記録', players: [], groups: [], slots: [], cups: [], matches: [], history: [], focus: null });
   screen();
@@ -970,13 +974,68 @@ function swap(at, a, b, restore, done) {
   let r;
   try { r = run_(snap, role, 'apiSwaps', [data.match.id, next]).value; }
   catch (e) { tip(e.message, 'err', 6000); return draw(); }
-  queue = next;
+  queue = next; queueId = data.match.id;
   done(r);
   focusStale = true;
   show(r, true);
   tip('保存中…', 'wait');
-  if (!saving) saving = saveSwaps(data.match.id).finally(() => { saving = null; });
+  drain();
 }
+// 裏の保存を、頼まれた順に1つずつ送る
+function drain() {
+  if (!saving) saving = (async () => { while (queue.length || jobs.length) await (queue.length ? saveSwaps(queueId) : saveJob()); })().finally(() => { saving = null; });
+}
+// ---- 追加記述の保存: 手元ですぐ見せ、裏で送る。画面のどこにいても、下に進み具合を出す ----
+let keepTimer = 0;
+function keep(text, cls, ms) {
+  clearTimeout(keepTimer);
+  $('keep').textContent = text; $('keep').className = cls || ''; $('keep').hidden = !text;
+  document.body.classList.toggle('keeping', !!text);
+  if (ms) keepTimer = setTimeout(() => keep(''), ms);
+}
+const keepNow = () => jobs.length ? keep('保存中…', 'wait') : lost.length ? keep('保存できませんでした。ここを押して、もう一度', 'err') : keep('');
+const drawJobs = () => setAll(run_(snap, role, 'apiLoad', [], jobs).value);
+// 入力のまちがいは、ここで例外になる(画面は閉じない)。again は、送れなかったときに書いた内容で開き直す操作
+function later(fn, args, done, again) {
+  run_(snap, role, fn, args, jobs);
+  jobs.push({ fn, args, done, again });
+  drawJobs(); keepNow(); drain();
+}
+// 記録の2つのシートの中身。book は、操作を終えた手元の写し
+const records = book => JSON.stringify(['old', 'records'].map(k => { const s = book.getSheetByName(SHEETS_[k].name); return s ? s.getDataRange().getDisplayValues().map(r => r.map(c => String(c).trim()).join('\t').trimEnd()) : []; }));
+async function saveJob() {
+  const job = jobs[0];
+  let want = null;
+  try {
+    run_(snap, role, job.fn, job.args);
+    want = records(BOOK_);
+    await callNow(job.fn, ...job.args);
+    jobs.shift();
+  } catch (e) {
+    if (!jobs.length) return;   // 通行証が切れて、入り直しになった
+    let ok = false;
+    // 返事だけが届かなかったときは、もう保存できている。二重に足さないよう、最新を見て確かめる
+    try { await post({ fn: 'load' }); ok = want === records(new LocalBook_(snap)); } catch (x) { /* 電波がない */ }
+    if (!jobs.length) return;
+    jobs.shift();
+    if (!ok) { job.error = e.message; lost.push(job); }
+  }
+  const wait = busy || picked || chosen.size || document.querySelector('dialog[open]');   // ほかの操作の途中なら、描き直しはあとにする
+  try { if (wait) { run_(snap, role, 'apiLoad', [], jobs); focusStale = true; } else drawJobs(); } catch (e) { jobs.forEach(j => { j.error = e.message; }); lost.push(...jobs); jobs = []; if (!wait) drawJobs(); }   // 前の保存が失敗して、続きが成り立たない
+  if (jobs.length || lost.length) keepNow(); else keep('✓ ' + job.done, '', 2500);
+  reopen();
+}
+// 送れなかったものを、書いた内容が入ったまま開き直す。ほかの操作の途中なら、終わるまで待つ
+let lostTimer = 0;
+function reopen() {
+  clearTimeout(lostTimer);
+  if (!lost.length) return;
+  if (busy || jobs.length || picked || document.querySelector('dialog[open]')) { lostTimer = setTimeout(reopen, 1000); return; }
+  const job = lost.shift();
+  drawJobs(); keepNow();
+  job.again('保存できませんでした。' + job.error);
+}
+$('keep').onclick = reopen;
 async function saveSwaps(id) {
   const seen = () => data && data.match.id === id && !$('view').hidden;
   try {
@@ -997,7 +1056,7 @@ async function saveSwaps(id) {
     else say(e.message, true);
   }
 }
-window.addEventListener('beforeunload', e => { if (saving) e.preventDefault(); });
+window.addEventListener('beforeunload', e => { if (saving || lost.length) e.preventDefault(); });
 $('undo').onclick = () => {
   const h = history[history.length - 1];
   if (!h || busy) return;
@@ -1582,22 +1641,23 @@ $('oldText2').onclick = () => {
 };
 $('oldCancel').onclick = () => { if (leave($('old'))) $('old').close(); };
 $('oldAdd').onclick = () => { if (!busy) openOld(null); };
-async function saveOld(done, fn, ...args) {
-  if (busy) return;
-  busy = true; $('oldSave').disabled = $('oldDelete').disabled = true; $('oldErr').textContent = '保存中…';
-  try {
-    await call(fn, ...args);
-    await redraw();
-    $('old').close(); say(done);
-  } catch (err) { $('oldErr').textContent = err.message; }
-  finally { busy = false; $('oldSave').disabled = $('oldDelete').disabled = false; }
+// 送れなかった画面を、書いた内容で開き直す
+function refill(form, v, err, text) {
+  for (const i of $(form).elements) if (i.name && i.name in v) i.value = v[i.name];
+  $(err).textContent = text;
 }
+function saveOld(done, fn, ref, v) {
+  if (busy) return;
+  const m = oldFor, wrote = v || formOf('oldForm');
+  const again = text => { openOld(m && (all.focus.matches.find(x => x.old && x.id === m.id && x.date === m.date && x.title === m.title) || m)); refill('oldForm', wrote, 'oldErr', text); };
+  try { later(fn, v ? [ref, v] : [ref], done, again); } catch (err) { $('oldErr').textContent = err.message; return; }
+  $('old').close(); say('');
+}
+const formOf = id => Object.fromEntries([...$(id).elements].filter(i => i.name).map(i => [i.name, i.value]));
 const oldRef = () => oldFor && { id: oldFor.id, date: oldFor.date, title: oldFor.title };
 $('oldForm').onsubmit = e => {
   e.preventDefault();
-  const v = {};
-  for (const i of $('oldForm').elements) if (i.name) v[i.name] = i.value;
-  saveOld(oldFor ? '保存しました' : '追加しました', 'apiSaveOld', oldRef(), v);
+  saveOld(oldFor ? '保存しました' : '追加しました', 'apiSaveOld', oldRef(), formOf('oldForm'));
 };
 $('oldDelete').onclick = () => { if (confirm(vsText(oldFor) + '\n\nこの試合の記録を消しますか?')) saveOld('消しました', 'apiDeleteOld', oldRef()); };
 
@@ -1616,17 +1676,13 @@ function openRec(m) {
 }
 $('recCancel').onclick = () => { if (leave($('rec'))) $('rec').close(); };
 for (const id of ['old', 'rec']) $(id).oncancel = e => { if (!leave($(id))) e.preventDefault(); };
-$('recForm').onsubmit = async e => {
+$('recForm').onsubmit = e => {
   e.preventDefault();
   if (busy) return;
-  busy = true; $('recSave').disabled = true; $('recErr').textContent = '';
-  const v = {};
-  for (const i of $('recForm').elements) if (i.name) v[i.name] = i.value;
-  try {
-    setAll(await call('apiSaveRecord', recFor.id, recFor.number, v));
-    $('rec').close(); say('保存しました');
-  } catch (err) { $('recErr').textContent = err.message; }
-  finally { busy = false; $('recSave').disabled = false; }
+  const m = recFor, v = formOf('recForm');
+  const again = text => { openRec(all.focus.matches.find(x => x.id === m.id) || m); refill('recForm', v, 'recErr', text); };
+  try { later('apiSaveRecord', [m.id, m.number, v], '保存しました', again); } catch (err) { $('recErr').textContent = err.message; return; }
+  $('rec').close(); say('');
 };
 $('fPick').onchange = () => $('fPick').value && work('保存中…', async () => {
   setAll(await call('apiSetFocus', $('fPick').value));
@@ -2139,7 +2195,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/29 21:35';   // npm run stamp が入れる
+const VERSION = '12/29 22:05';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
