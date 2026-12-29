@@ -59,7 +59,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 .key.lim { border:1px solid #b99ab9; } .ink { display:flex; gap:12px; font-size:13px; font-weight:700; } #boardBox .ink { padding:10px 16px 0; } #boardBox .ink span { background:#fff; border-radius:5px; padding:0 8px; }
 .shot { position:relative; display:grid; place-items:center; min-height:48px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font-size:16px; cursor:pointer; } .shot input { position:absolute; inset:0; opacity:0; cursor:pointer; } .shot:focus-within { outline:3px solid #2b7de9; }
 #scanFoot { flex-wrap:wrap; } #scanAll { flex:1 0 100%; } #msg { white-space:pre-line; overflow-wrap:anywhere; }
-.link { display:block; padding:13px 10px; border-radius:10px; text-align:center; text-decoration:none; font-size:16px; } .link[aria-disabled=true] { opacity:.5; } #noteBox h3 { margin:18px 0 0; }
+.link { display:block; padding:13px 10px; border-radius:10px; text-align:center; text-decoration:none; font-size:16px; } .link[aria-disabled=true] { opacity:.5; } #noteBox h3 { margin:18px 0 0; } #roles { display:grid; grid-template-columns:1fr 1fr; gap:8px; } #roles button { padding:12px 8px; line-height:1.4; } #roles small { display:block; font-weight:400; font-size:12px; margin-top:4px; } #roles button[aria-pressed=true] { background:#c4256a; border-color:#c4256a; color:#fff; }
 #shots:not([hidden]) { display:grid; grid-template-columns:1fr 1fr; gap:8px; } #shots .shot { padding:4px 8px; text-align:center; line-height:1.35; } #shotDirBox { grid-column:1 / -1; } #scanStop, #scanAgain { width:100%; margin-top:8px; } .ask p { margin:4px 0; font-size:13px; } .same { display:grid; grid-template-columns:42% 1fr; gap:8px; align-items:center; margin:6px 0; } .same canvas { width:100%; height:34px; object-fit:contain; background:#fff; } #scanList details { margin-top:8px; }
 #scanCut canvas { display:block; max-width:100%; height:40px; object-fit:contain; margin-top:6px; border:1px solid var(--line,#ddd); border-radius:6px; } #gWhen { margin-bottom:8px; }
 #scanNote { font-size:14px; white-space:pre-line; } #scanList section { margin-top:14px; } #scanList h3 { margin:0 0 6px; font-size:14px; } .ask { margin:8px 0; padding:8px; border-radius:10px; background:#fff3df; } .ask canvas { display:block; max-width:100%; height:38px; object-fit:contain; background:#fff; border-radius:6px; } #scanFoot { position:sticky; bottom:-16px; margin:12px -16px -16px; padding:12px 16px; background:#fff; border-top:1px solid var(--line); }
@@ -175,18 +175,33 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <div class="edit"><h2>LINEの取り込み履歴</h2><div id="talks"></div></div>
     <h2>そのほか</h2>
     <details id="noteBox" class="edit"><summary>試合出場のお知らせ・LINEの自動受け取り</summary>
-      <h3>1. アプリを入れる(お知らせを受けるスマホ全部)</h3>
-      <p>試合に出るときに、歓声を鳴らして知らせるアプリです。無料で、広告も期限もありません。前のものが入っていても、消さずにそのまま入れられます。入れたら開いて、許可を上から順に押してください。</p>
-      <a id="noteApk" class="go link" href="shiai-line.apk?v=3" download="shiai-line.apk"></a>
-      <h3>2. 家族のスマホ: 通知を許可する</h3>
-      <p id="tellText"></p>
-      <button id="tellOn" class="go">このスマホに出場の通知を届ける</button>
-      <button id="tellOff" hidden>このスマホに届けるのをやめる</button>
-      <h3>3. 保護者会のLINEが届くスマホ(1台だけ): つなぐ</h3>
-      <p>LINEの保護者会の通知だけをスプシに送り、出場が分かると、2の家族のスマホにも知らせます。</p>
-      <label for="noteGroup">読むグループ名(LINEの通知に出るとおりに)</label><input id="noteGroup" maxlength="80">
-      <a id="noteLink" class="go link" aria-disabled="true">準備中…</a>
-      <p id="noteHow">アプリを入れてから押してください。つなぐ情報には、このアプリに入るための鍵が入っています。</p>
+      <p id="roleAsk">このスマホを使うのは、どちらの人ですか？</p>
+      <div id="roles">
+        <button id="roleGet" aria-pressed="false"><b>通知だけ受ける人</b><small>家族のスマホ。LINEの設定は要りません</small></button>
+        <button id="roleLine" aria-pressed="false"><b>LINEの設定をする人</b><small>保護者会のLINEが届くスマホ。1台だけ</small></button>
+      </div>
+      <p id="rolePc" hidden>この手順は、Androidのスマホで記録アプリを開いて行ってください。</p>
+      <div id="stepApp" hidden>
+        <h3>手順1. アプリを入れる</h3>
+        <p>試合に出るときに歓声で知らせるアプリです。無料で、広告も期限もありません。前のものが入っていても、消さずに入れられます。</p>
+        <a id="noteApk" class="go link" href="shiai-line.apk?v=4" download="shiai-line.apk"></a>
+        <h3>手順2. 入れたアプリを開いて、許可を押す</h3>
+        <p>1・2・3の許可を、上から順に押してください。</p>
+      </div>
+      <div id="stepGet" hidden>
+        <h3>手順3. ここに戻って、通知を許可する</h3>
+        <p id="tellText"></p>
+        <button id="tellOn" class="go">このスマホに出場の通知を届ける</button>
+        <button id="tellOff" hidden>このスマホに届けるのをやめる</button>
+      </div>
+      <div id="stepLine" hidden>
+        <h3>手順3. ここに戻って、つなぐ</h3>
+        <p>保護者会の通知だけを読みます。グループ名が合っているか確かめて、押してください。</p>
+        <label for="noteGroup">読むグループ名(LINEの通知に出るとおりに)</label><input id="noteGroup" maxlength="80">
+        <a id="noteLink" class="go link" aria-disabled="true">準備中…</a>
+        <p id="noteHow">つなぐ情報には、このアプリに入るための鍵が入っています。</p>
+        <p>これで終わりです。このあと、通知だけ受ける人の手順ができるようになります。</p>
+      </div>
     </details>
     <details id="oldBox" class="edit"><summary>出場記録をまとめて取り込む</summary>
       <label for="oldText">スプシで「年・月・日・相手・出場時間帯…」の行を選んでコピーし、ここに貼る。「日付,相手…」の形の文でも可。同じ試合は新しい内容に直ります</label>
@@ -697,16 +712,21 @@ async function takeNotes() {
   return [made && made + '試合を取り込みました', added && added + '試合に続きを足しました', bad && bad + '試合は確かめが必要です。「取込」の「LINEの取り込み履歴」から開いてください'].filter(Boolean).join('。');
 }
 // ---- 試合出場のお知らせ(この端末で受け取る) ----
-// 端末ごとの覚え書き {id, on: 受け取る, line: LINEをつないだ端末}
+// 端末ごとの覚え書き {id, on: 受け取る, line: LINEをつないだ端末, role: 選んだ手順 get/line}
+const isAndroid = /Android/.test(navigator.userAgent);
 const tellState = () => { try { return JSON.parse(localStorage.getItem(LS.tell)) || {}; } catch (e) { return {}; } };
 const tellSave = o => localStorage.setItem(LS.tell, JSON.stringify({ ...tellState(), ...o }));
 function drawTell() {
   const s = tellState(), can = 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator, key = all.push && all.push.key;
   const on = !!s.on && can && Notification.permission === 'granted';
+  const role = s.role || (s.line ? 'line' : on ? 'get' : ''), phone = isAndroid || on;
+  for (const [id, r] of [['roleGet', 'get'], ['roleLine', 'line']]) $(id).setAttribute('aria-pressed', role === r);
+  $('rolePc').hidden = !role || phone;
+  $('stepApp').hidden = !role || !phone; $('stepGet').hidden = role !== 'get' || !phone; $('stepLine').hidden = role !== 'line' || !phone;
   $('noteApk').textContent = (all.appName || '試合報告') + 'アプリを入れる';
-  $('tellText').textContent = s.line ? 'このスマホは3でつないであるので、押さなくて大丈夫です。' : on ? '✓ 試合に出ると分かったとき、このスマホに通知が届きます。'
-    : !can ? 'この画面ではお知らせを受け取れません。ホーム画面に入れたアプリか、Chromeで開いてください。' : !key ? '先に、保護者会のLINEが届くスマホで、3の「つなぐ」を押してください。' : '試合に出ると分かったとき、記録アプリを閉じていても通知が届くようにします。押して「許可」を選べば終わりです。LINEの設定は要りません。';
-  $('tellOn').hidden = s.line || on || !can || !key; $('tellOff').hidden = !on;
+  $('tellText').textContent = on ? '✓ これで終わりです。試合に出ると分かったとき、このスマホに通知が届きます。'
+    : !can ? 'この画面では通知を受け取れません。ホーム画面に入れたアプリか、Chromeで開いてください。' : !key ? 'まだ押せません。「LINEの設定をする人」が先に終わると、ここにボタンが出ます。終わったら、記録アプリを開き直してください。' : '押して「許可」を選べば終わりです。記録アプリを閉じていても通知が届きます。';
+  $('tellOn').hidden = on || !can || !key; $('tellOff').hidden = !on;
 }
 // 窓口に覚えてもらう。報告アプリの鍵が変わっていれば、登録し直す
 async function pushOn(ask) {
@@ -727,6 +747,7 @@ async function pushOff() {
   if (sub) await sub.unsubscribe();
   if (s.id && localStorage.getItem(LS.pass)) await call('apiPushTo', s.id, null);
 }
+for (const [id, role] of [['roleGet', 'get'], ['roleLine', 'line']]) $(id).onclick = () => { tellSave({ role }); drawTell(); };
 $('tellOn').onclick = () => work('設定中…', async () => { await pushOn(true); drawTell(); return 'このスマホに通知が届くようにしました'; });
 $('tellOff').onclick = () => work('設定中…', async () => { await pushOff(); drawTell(); return '通知を止めました'; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'news' && localStorage.getItem(LS.pass) && !busy) refresh(); });
@@ -748,6 +769,7 @@ function noteLink_(url, key, group, back, who, pass) {
   return `intent://setup?${q}#Intent;scheme=shiailine;package=io.github.akihitosketch.shiailine;S.browser_fallback_url=${encodeURIComponent(back)};end`;
 }
 function drawNote(err) {
+  if (!$('noteGroup').value && document.activeElement !== $('noteGroup') && (all.talks || []).length) $('noteGroup').value = (all.talks.find(t => t.name.includes(all.year)) || all.talks[0]).name;   // 年度の入ったグループ名なら、今の年度のもの
   const a = $('noteLink'), group = $('noteGroup').value.trim(), phone = /Android/.test(navigator.userAgent), ok = phone && noteKey && group.length > 1;
   a.textContent = !phone ? 'Androidのスマホで開いてください' : err || (!noteKey ? '準備中…' : group.length < 2 ? 'グループ名を入れてください' : 'つなぐ');
   a.setAttribute('aria-disabled', !ok);
@@ -757,7 +779,6 @@ $('noteLink').onclick = () => { if ($('noteLink').href) { if (tellState().on) pu
 $('noteGroup').oninput = () => drawNote();
 $('noteBox').ontoggle = async () => {
   if (!$('noteBox').open) return;
-  if (!$('noteGroup').value && (all.talks || []).length) $('noteGroup').value = (all.talks.find(t => t.name.includes(all.year)) || all.talks[0]).name;   // 年度の入ったグループ名なら、今の年度のもの
   drawNote();
   if (noteKey) return;
   try { noteKey = (await post({ fn: 'noteKey' })).key; drawNote(); } catch (e) { drawNote('準備できませんでした。この欄を閉じて、開き直してください'); }
@@ -1143,6 +1164,7 @@ function setAll(d) {
   focusStale = false;
   drawFocus();
   drawTell();
+  drawNote();
   if (snap && snap.whole) setTimeout(cheerPlayed, 400);
 }
 function drawYear() {
@@ -2113,7 +2135,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/29 10:34';   // npm run stamp が入れる
+const VERSION = '12/29 10:43';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {

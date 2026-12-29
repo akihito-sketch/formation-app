@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
         text(Post.label(this), 24, INK, true);
         final boolean line = Post.ready(this);
         boolean all = canRead() && canTell() && free();
-        text(all ? line ? "✓ 準備は全部終わっています。この画面は閉じて大丈夫です。" : "✓ 家族のスマホは、ここまでで終わりです。LINEの保護者会が届くスマホだけ、下の4もしてください。" : "上から順に押してください。✓が全部付いたら終わりです。", 15, all ? Color.rgb(10, 122, 60) : SUB, all);
+        text(all ? line ? "✓ 準備は全部終わっています。この画面は閉じて大丈夫です。" : "✓ 許可は終わりです。記録アプリに戻って、手順3をしてください。" : "1・2・3の許可を、上から順に押してください。", 15, all ? Color.rgb(10, 122, 60) : SUB, all);
 
         step(canRead(), "1. 通知を読む許可", "記録アプリの出場の通知と、LINEの保護者会の通知だけを使います。ほかの通知は見ずに捨てます。", "許可の画面を開く", new Runnable() { @Override public void run() { openListener(); } });
         if (!canRead()) {
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         step(free(), "3. 電池の制限を外す", "スマホに途中で止められないようにします。", "許可する", new Runnable() { @Override public void run() {
             go(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
         } });
-        step(Post.ready(this), "4. 保護者会のLINEをつなぐ(1台だけ)", Post.ready(this) ? "読むグループ: " + s.getString("group", "") : "記録アプリの「取込」→「試合出場のお知らせ・LINEの自動受け取り」→「つなぐ」を押します。", "記録アプリを開く", new Runnable() { @Override public void run() {
+        step(Post.ready(this), line ? "保護者会のLINEをつなぐ" : "手順3. 記録アプリに戻る", Post.ready(this) ? "読むグループ: " + s.getString("group", "") : "「取込」→「試合出場のお知らせ・LINEの自動受け取り」の手順3を押します。通知だけ受ける人は、それで終わりです。", "記録アプリを開く", new Runnable() { @Override public void run() {
             go(new Intent(Intent.ACTION_VIEW, Uri.parse(Post.PAGE)));
         } });
 
