@@ -2,7 +2,7 @@
 // TRMと御殿場Cupは長さが決まっているので、本や前後半の長さは連絡の時刻から測らない(途中の交代の時刻は使う)。
 
 // 標準の長さ(分)。half は前半・後半それぞれ、game は「○本目」の1本。
-// fixed は長さが決まっている。trm は途中の時間が分からなければ半分とみる。off は後半の途中交代を何分とみるか
+// fixed は長さが決まっている。trm は途中出場を半分、時間の分からない途中交代も半分とみる。off は後半の途中交代を何分とみるか
 function usualMinutes_(category) {
   var t = String(category || '').normalize('NFKC');
   if (/TRM/i.test(t)) return { half: 30, game: 30, fixed: true, trm: true };
@@ -35,15 +35,15 @@ function guess_(t, len, usual) {
   return t === null && usual.trm ? Math.round(len / 2) : t;
 }
 
-// 長さの決まっている本では、終わりより後の「IN」は時刻が当てにならない
-function inside_(n, len, event, usual) {
-  return n !== null && usual.trm && event.type === 'IN' && n >= len ? null : n;
+// TRMの途中出場は、連絡の時刻によらず半分とする
+function late_(started, events, usual) {
+  return !!usual.trm && !started && events.some(function (e) { return e.type === 'IN'; });
 }
 
 // 後半の連絡がない1本だけの記録
 function oneGame_(parsed, slots, events, half, usual) {
   var len = half || usual.game;
-  var t = runTime_(!!slots.first, len, events, function (e) {
+  var t = usual.trm && !slots.first ? null : runTime_(!!slots.first, len, events, function (e) {
     var n = sentLater_(parsed.firstAt, parsed.halfAt) ? null : minutesBetween_(parsed.firstAt, e.time);
     return n > 0 && n < len ? n : null;   // メンバーと同じ時刻の交代は、あとからまとめて書いたもの
   });
@@ -72,11 +72,11 @@ function halfTimes_(parsed, slots, events, half, usual) {
   var late = [sentLater_(parsed.firstAt, parsed.halfAt), sentLater_(parsed.secondAt, parsed.endAt)];
   var parts = [slots.first, slots.second].map(function (slot, k) {
     var mine = events.filter(function (e) { return e.half === (k ? 'second' : 'first'); });
-    var len = half || line[k] || usual.half, t = runTime_(!!slot, len, mine, function (e) {
+    var len = half || line[k] || usual.half, t = late_(slot, mine, usual) ? null : runTime_(!!slot, len, mine, function (e) {
       if (k && usual.off && e.type === 'OUT') return usual.off;
       if (late[k]) return null;
       var gap = k ? minutesBetween_(parsed.secondAt, e.time) : minutesBetween_(e.time, parsed.halfAt);
-      return inside_(gap === null ? null : k ? gap : len - gap, len, e, usual);
+      return gap === null ? null : k ? gap : len - gap;
     });
     t = guess_(t, len, usual);
     if (!half && !line[k] && t) used = true;
@@ -95,16 +95,17 @@ function gameTimes_(parsed, slots, events, half, usual) {
     if (!slots[g.key] && !mine.length && !slots[g.key + 'a']) return;
     var len = half || (usual.fixed ? usual.game : lengthBetween_(g.at, g.endAt) || mean || usual.game);
     if (!half && (usual.fixed || !mean)) used = true;
-    var t = runTime_(!!slots[g.key], len, mine, function (e) { return sentLater_(g.at, g.endAt) ? null : inside_(minutesBetween_(g.at, e.time), len, e, usual); });
+    var t = usual.trm && !slots[g.key] ? null : runTime_(!!slots[g.key], len, mine, function (e) { return sentLater_(g.at, g.endAt) ? null : minutesBetween_(g.at, e.time); });
     parts.push(guess_(t, len, usual));
   });
   return { parts: parts, usual: used };
 }
 
 // 昔の記録の「フル出場」「3本目、4本目」など。いつ代わったか分からない書き方が1つでもあれば null。
-// TRMは途中の本を半分とみる。御殿場Cupの「後半途中交代」は、後半を off 分とみる
+// TRMは途中の本を半分、時間の書いていない記録は1本とみる。御殿場Cupの「後半途中交代」は、後半を off 分とみる
 function minutesOf_(text, category) {
   var u = usualMinutes_(category), t = String(text || '').normalize('NFKC').trim();
+  if (u.trm && (!t || t === '不明')) return u.game;
   if (!t || /[~〜～]/.test(t)) return null;
   if (u.off && /^後半の?途中で?交代$/.test(t)) return u.half + u.off;
   var parts = t.replace(/(本目|本半|出場|前半|後半)(?=\d+本|前半|後半)/g, '$1 ').split(/[、,\s]+/).filter(Boolean).map(function (x) {

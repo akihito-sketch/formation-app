@@ -930,7 +930,7 @@ test('○本目と続く練習試合は、本ごとの図になる', () => {
   assert.ok(on(v, 'g1').includes('901'));   // 練習生は仮の番号
   assert.ok(!v.warnings.some(w => /901|つながって/.test(w)));
   const m = g.call('apiSetFocus', '58').focus.matches[0];
-  assert.deepEqual([m.status, m.started, m.goals, m.minutes, m.parts.join(), m.partNames.join()], ['出場', false, 1, 40, '20,20', '2本目,3本目']);
+  assert.deepEqual([m.status, m.started, m.goals, m.minutes, m.parts.join(), m.partNames.join()], ['出場', false, 1, 35, '20,15', '2本目,3本目']);
   const a = v.stages.g3a.filter(x => x.number);
   assert.equal(g.call('apiSwap', v.match.id, 'g3a', a[0], a[1]).stages.g3a.find(x => x.slotId === a[0].slotId).number, a[1].number);
   assert.deepEqual(g.parseMessage_('10:00 A TRM vs見本高 2本目\n80.33.42.34.48.39.18.43.96.75.58').games.length, 0);   // 1本だけなら今までどおり
@@ -1065,7 +1065,8 @@ test('標準の時間は、練習試合30分、大会とリーグ35分、ファ�
   const m = (t, c) => g.minutesOf_(t, c || 'TRM');
   assert.deepEqual(['3本目', '2本目4本目', '1本目10分のみ、4本目', '2本目、3本目15分から', '4本目残り5分くらい', '1本半', 'フル出場'].map(t => m(t)), [30, 60, 40, 45, 5, 45, 60]);
   assert.deepEqual([m('前半', 'リーガS'), m('フル出場', 'リーガSファイナル')], [35, 80]);
-  for (const t of ['', '不明', '前半～後半途中まで', '64:06～', '後半途中交代']) assert.equal(m(t), null, t);
+  for (const t of ['前半～後半途中まで', '64:06～', '後半途中交代']) assert.equal(m(t), null, t);
+  assert.deepEqual([m(''), m('不明'), m('', 'リーガS'), m('不明', '御殿場Cup')], [30, 30, null, null]);   // TRMは書いていなくても1本
   // TRMの途中の本は半分。大会の「途中」は分からないまま
   assert.deepEqual(['3本目途中', '2本目途中 3本目', '途中出場', '2回出場', '3本目 4本目途中で57:37'].map(t => m(t)), [15, 45, 15, 60, 45]);
   assert.deepEqual(['3本目途中', '途中出場', '2回出場'].map(t => m(t, 'リーガS')), [null, null, null]);
@@ -1087,6 +1088,9 @@ test('TRMと御殿場Cupは30分で数え、途中の交代は決まりに従う
   // まとめて送られて交代の時刻が分からなければ、半分
   const half = make('15:00 連絡者 TRM vs他の高校 4本目\n' + xi + '\n15:00 連絡者 in 71\nout 58', '2026-12-22');
   assert.equal(at(half)[0], 15);
+  // 途中出場は、交代の時刻が分かっていても15分
+  const late = make('16:00 連絡者 TRM vs次の高校 2本目\n80.33.42.34.48.39.18.43.96.75.71\n16:05 連絡者 in 58\nout 71\n16:30 連絡者 2本目終了', '2026-12-23');
+  assert.equal(at(late)[0], 15);
 });
 
 test('分まで書いた過去の記録は、連絡の時刻より優先し、入学前の試合は1年生にする', () => {
@@ -1115,7 +1119,7 @@ test('まとめて送られた試合は標準の時間にし、交代の時刻�
 test('図のない昔の記録も、書いてある時間帯から計算し、手で入れた時間を優先する', () => {
   const g = app();
   g.call('apiSetFocus', '58');
-  g.call('apiImportHistory', '日付,試合カテゴリ,相手,出場時間帯\n2026/12/12,リーガSファイナル,A大学,フル出場\n2026/12/19,TRM,B高校,不明');
+  g.call('apiImportHistory', '日付,試合カテゴリ,相手,出場時間帯\n2026/12/12,リーガSファイナル,A大学,フル出場\n2026/12/19,TRM,B高校,64:06～');
   const ms = () => g.call('apiLoad').focus.matches.map(m => [m.minutes, m.estimated, m.usual]);
   assert.deepEqual(ms(), [[null, false, false], [80, true, true]]);
   const m = g.call('apiLoad').focus.matches[0], v = { 日付: m.date, 試合カテゴリ: 'TRM', 相手: m.title, 出場時間帯: m.time };
