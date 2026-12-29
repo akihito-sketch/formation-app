@@ -61,6 +61,9 @@ function gamesPlayed_(parsed, slots, number) {
   };
 }
 
+// 同じ日の試合は、シートで後にあるものを上にする。連絡から作った試合は、過去の記録だけの試合より上
+function newestFirst_(list) { return list.slice().reverse(); }
+
 function readRecords_(book) {
   return book.getSheetByName(SHEETS_.records.name) ? rows_(book, 'records') : [];
 }
@@ -145,7 +148,7 @@ function focus_(book, past) {
     number: now ? now.number : '',
     name: who.name,
     grade: String(gradeOf_(who.grade) || ''),
-    matches: matches.concat(old).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })
+    matches: newestFirst_(matches).concat(newestFirst_(old)).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })
   };
 }
 

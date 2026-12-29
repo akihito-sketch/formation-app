@@ -1146,3 +1146,12 @@ test('お知らせを受け取る端末を「設定」に覚え、外せる。�
   assert.deepEqual(get(), ['']);
   assert.throws(() => g.call('apiPushTo', '=x', sub), /端末/);
 });
+
+test('同じ日の試合は、シートで後にあるものを上に出す', () => {
+  const g = app();
+  g.call('apiSetFocus', '58');
+  g.call('apiImportHistory', '日付,試合カテゴリ,相手,出場時間帯\n2026/12/19,TRM,前の日,前半\n2026/12/23,TRM,一つ目,前半\n2026/12/23,リーガS,二つ目,前半');
+  assert.deepEqual(g.call('apiLoad').focus.matches.map(m => m.title), ['二つ目', '一つ目', '前の日']);
+  g.call('apiCreate', '10:00 連絡者 TRM vs連絡の試合\n80.58.33.42.34.48.39.18.43.96.75', '2026-12-23');
+  assert.deepEqual(g.call('apiLoad').focus.matches.map(m => m.opponent || m.title), ['連絡の試合', '二つ目', '一つ目', '前の日']);
+});

@@ -101,7 +101,7 @@ summary { cursor:pointer; font-weight:700; min-height:28px; }
 #move { position:sticky; bottom:0; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px; box-shadow:0 -3px 12px #0002; }
 #moveTo { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; } #moveTo button { color:#2b1a22; }
 #moveText { font-size:14px; }
-dialog { border:0; border-radius:12px; width:min(94vw,460px); padding:16px; color:inherit; } dialog::backdrop { background:#0008; }
+dialog { border:0; border-radius:12px; width:min(94vw,460px); padding:16px; color:inherit; } dialog::backdrop { background:#0008; } .stay p { margin:0 0 6px; } .stay p:empty { display:none; } .stay .row { margin:0; } .stay { position:sticky; bottom:-16px; margin:12px -16px -16px; padding:10px 16px 14px; background:#fff; border-top:1px solid #ecd3de; border-radius:0 0 12px 12px; z-index:1; } #old,#rec { scroll-padding-bottom:90px; }
 #party { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border-radius:0; color:#fff; background:linear-gradient(160deg,#dc3f80,#7d0f3d 75%); overflow:hidden; } #confetti { position:absolute; inset:0; pointer-events:none; } #party[open] { display:grid; place-items:center; text-align:center; } #party > div { position:relative; padding:20px; } #partyMark { font-size:84px; line-height:1; margin:0; } #partyName { font-size:30px; font-weight:800; margin:14px 0 8px; } #party h2 { margin:0 0 28px; padding:10px 20px; border-radius:14px; color:#2b1a22; font-size:30px; line-height:1.4; } #party h2 small { display:block; font-size:18px; } #party button { color:#2b1a22; background:#fff; font-weight:700; font-size:18px; padding:10px 26px; } #partyMute { margin-left:8px; }
 dialog h2 { margin-top:0; } .check { display:flex; gap:8px; align-items:center; min-height:44px; } .check input { width:22px; height:22px; }
 #editErr { color:#7d1a10; margin:6px 0; }
@@ -366,9 +366,8 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label>ポジション<input name="ポジション" maxlength="200"></label>
     <label>記録(例: ゴール、アシスト)<input name="記録" maxlength="200"></label>
     <label>この試合のときのチーム<select name="チーム"><option value="">書かない</option><option value="ブルー">ブルー(トップ)</option><option value="イエロー">イエロー(セカンド)</option><option value="ホワイト">ホワイト(サード)</option></select></label>
-    <p id="oldErr" role="alert"></p>
     <button type="button" id="oldDelete">この試合を消す</button>
-    <div class="row"><button type="button" id="oldCancel">やめる</button><button class="go" id="oldSave" type="submit">保存</button></div>
+    <div class="stay"><p id="oldErr" role="alert"></p><div class="row"><button type="button" id="oldCancel">保存せず戻る</button><button class="go" id="oldSave" type="submit">保存して戻る</button></div></div>
   </form></dialog>
   <dialog id="party">
     <canvas id="confetti" aria-hidden="true"></canvas>
@@ -383,8 +382,7 @@ ul { margin:0; padding-left:20px; } [hidden] { display:none !important; }
     <label>次の課題<textarea name="次の課題" maxlength="500"></textarea></label>
     <label>前半・後半(○本目なら1本)の長さ(分) 空欄なら、TRMと御殿場Cupは30分、ほかはLINEの時刻(分からなければ標準の時間)<input name="ハーフの長さ" inputmode="numeric" maxlength="2"></label>
     <label>出場時間(分) 入れるとこの時間を使います。空欄なら自動で計算。0なら出場なし<input name="出場時間" inputmode="numeric" maxlength="3"></label>
-    <p id="recErr" role="alert"></p>
-    <div class="row"><button type="button" id="recCancel">やめる</button><button class="go" id="recSave" type="submit">保存</button></div>
+    <div class="stay"><p id="recErr" role="alert"></p><div class="row"><button type="button" id="recCancel">保存せず戻る</button><button class="go" id="recSave" type="submit">保存して戻る</button></div></div>
   </form></dialog>
 </main>
 <script src="app/Store.js"></script>
@@ -614,7 +612,7 @@ function syncBack() {
 window.addEventListener('popstate', () => {
   if (backing) { backing = false; syncBack(); return; }
   const box = document.querySelector('dialog[open]');
-  if (box) { box.close(); syncBack(); if (!depth()) guard(); return; }   // 先に、上に出ている画面を閉じる
+  if (box) { if (leave(box)) box.close(); syncBack(); if (!depth()) guard(); return; }   // 先に、上に出ている画面を閉じる
   if (!depth()) { if (!window.history.state) tip('もう一度「戻る」を押すと、アプリを閉じます', '', 2500); return; }
   say(''); unpick();
   if (!$('view').hidden) detail(false); else if (talkOpen) endTalk(); else go('match');
@@ -1562,6 +1560,9 @@ $('nameForm').onsubmit = async e => {
 };
 
 let oldFor = null;
+// 追加記述の画面。書きかえてあれば、保存せずに戻ってよいか聞く
+const written = box => JSON.stringify([...box.querySelectorAll('input,select,textarea')].map(i => i.value));
+const leave = box => box.id !== 'old' && box.id !== 'rec' || (!busy && (written(box) === box.dataset.was || confirm('書いた内容を保存せずに戻りますか？')));
 function openOld(m) {
   oldFor = m;
   const f = $('oldForm').elements;
@@ -1571,6 +1572,7 @@ function openOld(m) {
   f['ポジション'].value = m ? m.slots.old || '' : ''; f['記録'].value = m ? m.note : ''; f['チーム'].value = m ? m.team : '';
   f['出場時間'].value = m ? m.fixedMinutes : '';
   $('oldErr').textContent = '';
+  $('old').dataset.was = written($('old'));
   $('old').showModal();
 }
 $('oldText2').onclick = () => {
@@ -1578,7 +1580,7 @@ $('oldText2').onclick = () => {
   $('old').close(); go('take'); newBox(true, oldFor);
   $('newBox').scrollIntoView({ block: 'center' }); $('text').focus({ preventScroll: true });
 };
-$('oldCancel').onclick = () => $('old').close();
+$('oldCancel').onclick = () => { if (leave($('old'))) $('old').close(); };
 $('oldAdd').onclick = () => { if (!busy) openOld(null); };
 async function saveOld(done, fn, ...args) {
   if (busy) return;
@@ -1609,9 +1611,11 @@ function openRec(m) {
   f['良かったところ'].value = m.good; f['次の課題'].value = m.next;
   f['ハーフの長さ'].value = m.half;
   f['出場時間'].value = m.fixedMinutes;
+  $('rec').dataset.was = written($('rec'));
   $('rec').showModal();
 }
-$('recCancel').onclick = () => $('rec').close();
+$('recCancel').onclick = () => { if (leave($('rec'))) $('rec').close(); };
+for (const id of ['old', 'rec']) $(id).oncancel = e => { if (!leave($(id))) e.preventDefault(); };
 $('recForm').onsubmit = async e => {
   e.preventDefault();
   if (busy) return;
@@ -2135,7 +2139,7 @@ if (!$('app').hidden) {
   if (!snap) work('読み込み中…(はじめは少しかかります)', loadList).then(takeShared);
 }
 // ---- 版の表示 ---- 公開されている版と比べ、古ければ押して更新できる
-const VERSION = '12/29 13:53';   // npm run stamp が入れる
+const VERSION = '12/29 21:35';   // npm run stamp が入れる
 let verOld = false;
 function drawVer(note, old) { verOld = !!old; $('ver').className = old ? 'old' : ''; $('ver').textContent = 'v' + VERSION + '\n' + note; }
 async function checkVer() {
